@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://cmsgcbcsayd54"]
+
+[ext_resource type="PackedScene" uid="uid://lm5lk8eslwtv" path="res://scenes/ui/hud/Hud.tscn" id="1_hcn7p"]
+[ext_resource type="PackedScene" uid="uid://b070svg2enxl" path="res://scenes/player/Player.tscn" id="1_u52ul"]
+[ext_resource type="Texture2D" uid="uid://bl5ausf1djj36" path="res://scenes/levels/level_test/background.png" id="1_x1qxa"]
+
+[sub_resource type="NavigationPolygon" id="NavigationPolygon_tx730"]
+vertices = PackedVector2Array(950, 526, -950, 526, -950, -534, 950, -534)
+polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3)])
+outlines = Array[PackedVector2Array]([PackedVector2Array(-960, 536, 960, 536, 960, -544, -960, -544)])
+
+[sub_resource type="Environment" id="Environment_jofem"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 0.5
+glow_hdr_threshold = 0.2
+
+[node name="LevelTest" type="Node2D" unique_id=1021236765]
+
+[node name="Hud" parent="." unique_id=2042505815 instance=ExtResource("1_hcn7p")]
+
+[node name="Player" parent="." unique_id=772285022 instance=ExtResource("1_u52ul")]
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=1519554221]
+navigation_polygon = SubResource("NavigationPolygon_tx730")
+
+[node name="Parallax2D" type="Parallax2D" parent="." unique_id=368241479]
+follow_viewport = false
+ignore_camera_scroll = true
+
+[node name="Sprite2D" type="Sprite2D" parent="Parallax2D" unique_id=643091882]
+z_index = -100
+texture = ExtResource("1_x1qxa")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1911618647]
+environment = SubResource("Environment_jofem")
+
+[connection signal="health_changed" from="Player" to="Hud" method="_on_player_health_changed"]

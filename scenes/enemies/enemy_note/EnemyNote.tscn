@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://v4itw8l1d36"]
+
+[ext_resource type="Script" uid="uid://cgcd8ejyxxglb" path="res://scenes/enemies/enemy_note/enemy_note.gd" id="1_ijb3o"]
+[ext_resource type="Texture2D" uid="uid://dbwbhw5ttf838" path="res://scenes/enemies/enemy_note/enemy_note.png" id="2_jofem"]
+[ext_resource type="FontFile" uid="uid://bh300sbh2hap4" path="res://assets/fonts/orbitron.ttf" id="3_jofem"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_tx730"]
+radius = 56.568542
+
+[node name="EnemyNote" type="CharacterBody2D" unique_id=1076253940 groups=["enemies"]]
+position = Vector2(1, 0)
+scale = Vector2(0.97819066, 1.1495063)
+motion_mode = 1
+script = ExtResource("1_ijb3o")
+metadata/_edit_horizontal_guides_ = [-192.0, -176.0]
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=432183470]
+position = Vector2(4.7683716e-07, 2.7105054e-20)
+scale = Vector2(0.14452998, 0.12559158)
+texture = ExtResource("2_jofem")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=637591614]
+position = Vector2(0, 2.3841858e-07)
+scale = Vector2(-0.64546937, -0.5531174)
+shape = SubResource("CircleShape2D_tx730")
+
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1538268103]
+
+[node name="Label" type="Label" parent="." unique_id=161640226]
+offset_left = -40.891827
+offset_top = -34.797546
+offset_right = 42.108173
+offset_bottom = 29.202454
+scale = Vector2(0.9852771, 1.090539)
+theme_override_fonts/font = ExtResource("3_jofem")
+text = "A"
+horizontal_alignment = 1
+vertical_alignment = 1

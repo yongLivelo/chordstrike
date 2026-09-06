@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://lm5lk8eslwtv"]
+
+[ext_resource type="Script" uid="uid://c5pplcktr7o22" path="res://scenes/ui/hud/hud.gd" id="1_1oqmi"]
+
+[node name="Hud" type="CanvasLayer" unique_id=2042505815]
+script = ExtResource("1_1oqmi")
+
+[node name="Control" type="Control" parent="." unique_id=1337211347]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HealthBar" type="ProgressBar" parent="Control" unique_id=856752007]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -552.0
+offset_top = -120.0
+offset_right = 552.0
+offset_bottom = -72.0
+grow_horizontal = 2
+grow_vertical = 0
+max_value = 1.0

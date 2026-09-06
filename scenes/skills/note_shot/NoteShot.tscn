@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://rdk6n4ay4xem"]
+
+[ext_resource type="Script" uid="uid://bjgp7h176dtmy" path="res://scenes/skills/note_shot/note_shot.gd" id="1_70ml7"]
+[ext_resource type="Texture2D" uid="uid://c8jqxuydq1tm7" path="res://scenes/skills/note_shot/note_shot.png" id="2_kk7mt"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_tx730"]
+size = Vector2(24.956757, 15.122318)
+
+[node name="NoteShot" type="Area2D" unique_id=1916177601]
+visibility_layer = 33
+script = ExtResource("1_70ml7")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=592667144]
+rotation = 1.5707964
+scale = Vector2(0.2, 0.2)
+texture = ExtResource("2_kk7mt")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=835099880]
+position = Vector2(0, 5.9604645e-08)
+rotation = -1.5707964
+scale = Vector2(-0.40460336, 1.2317888)
+shape = SubResource("RectangleShape2D_tx730")
+
+[node name="Timer" type="Timer" parent="." unique_id=1937733817]
+wait_time = 5.0
+one_shot = true
+autostart = true
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]
+[connection signal="timeout" from="Timer" to="." method="_on_timer_timeout"]
