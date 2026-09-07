@@ -5,23 +5,24 @@
 [ext_resource type="FontFile" uid="uid://bh300sbh2hap4" path="res://assets/fonts/orbitron.ttf" id="3_jofem"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_tx730"]
-radius = 56.568542
+radius = 36.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_62c54"]
+radius = 40.0
 
 [node name="EnemyNote" type="CharacterBody2D" unique_id=1076253940 groups=["enemies"]]
-position = Vector2(1, 0)
-scale = Vector2(0.97819066, 1.1495063)
+collision_layer = 4
+collision_mask = 7
 motion_mode = 1
 script = ExtResource("1_ijb3o")
 metadata/_edit_horizontal_guides_ = [-192.0, -176.0]
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=432183470]
-position = Vector2(4.7683716e-07, 2.7105054e-20)
-scale = Vector2(0.14452998, 0.12559158)
+position = Vector2(2.842171e-14, 2.3841858e-07)
+scale = Vector2(0.14452998, 0.14092079)
 texture = ExtResource("2_jofem")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=637591614]
-position = Vector2(0, 2.3841858e-07)
-scale = Vector2(-0.64546937, -0.5531174)
 shape = SubResource("CircleShape2D_tx730")
 
 [node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1538268103]
@@ -36,3 +37,13 @@ theme_override_fonts/font = ExtResource("3_jofem")
 text = "A"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="AttackRange" type="Area2D" parent="." unique_id=1089873236]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackRange" unique_id=928699]
+shape = SubResource("CircleShape2D_62c54")
+
+[connection signal="body_entered" from="AttackRange" to="." method="_on_attack_range_body_entered"]
+[connection signal="body_exited" from="AttackRange" to="." method="_on_attack_range_body_exited"]

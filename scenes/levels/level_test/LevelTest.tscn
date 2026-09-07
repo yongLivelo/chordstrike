@@ -20,6 +20,7 @@ glow_hdr_threshold = 0.2
 [node name="Hud" parent="." unique_id=2042505815 instance=ExtResource("1_hcn7p")]
 
 [node name="Player" parent="." unique_id=772285022 instance=ExtResource("1_u52ul")]
+position = Vector2(-536, 80)
 
 [node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=1519554221]
 navigation_polygon = SubResource("NavigationPolygon_tx730")

@@ -10,10 +10,10 @@ func _physics_process(_delta: float) -> void:
 
 
 func _on_timer_timeout() -> void:
-	generate_enemy()
+	_generate_enemy()
 
 
-func generate_enemy() -> void:
+func _generate_enemy() -> void:
 	var enemy_node = enemy_scene.instantiate()
 	var random_ratio = randf_range(0, 1)
 	path.progress_ratio = random_ratio

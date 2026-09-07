@@ -24,24 +24,39 @@ func _ready():
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 		nav_agent_node.target_position = get_global_mouse_position()
-		look_at(get_global_mouse_position())
+		_lerp_look_at()
 
 	for note in Note.all_natural_tones():
 		if event.is_action_pressed("shoot-" + note.get_note_tone()) and not cooldown:
 			if Input.is_action_pressed("shift"):
 				note.turn_accidental()
 			modulate = note.get_color()
-			look_at(get_global_mouse_position())
-			play_note(note)
+			var tween = _lerp_look_at()
+			await tween.finished
+
+			_shoot_note_shot(note)
 
 
-func play_note(note: Note) -> void:
+func _lerp_look_at() -> Tween:
+	var desired_angle = global_position.direction_to(get_global_mouse_position()).angle()
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(t: float) -> void:
+			rotation = lerp_angle(rotation, desired_angle, t),
+		0.0,
+		1.0,
+		0.15,
+	)
+	return tween
+
+
+func _shoot_note_shot(note: Note) -> void:
 	play_dynamic_audio("res://assets/audio/notes/" + note.get_note_tone() + ".wav")
 	cooldown = true
 	cooldown_node.start()
 	var note_shot_instance: Node = note_shot_scene.instantiate()
 	note_shot_instance.global_position = marker_node.global_position
-	note_shot_instance.direction = global_position.direction_to(get_global_mouse_position())
+	note_shot_instance.direction = global_position.direction_to(marker_node.global_position)
 	note_shot_instance.note = note
 	get_tree().current_scene.add_child(note_shot_instance)
 
@@ -55,27 +70,14 @@ func play_dynamic_audio(file_path: String) -> void:
 		print("Failed to load audio file at: ", file_path)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	var next_path_position: Vector2 = nav_agent_node.get_next_path_position()
 	if nav_agent_node.is_navigation_finished():
 		velocity = Vector2.ZERO
-	elif global_position.distance_to(next_path_position) > 1.0:
-		velocity = global_position.direction_to(next_path_position) * speed
 	else:
-		velocity = Vector2.ZERO
-	var collision = move_and_collide(velocity * delta)
-	if collision:
-		var collider: Node = collision.get_collider()
-		if collider.is_in_group("enemies") and not invincibility:
-			health -= 1
-			print(health)
-			health_changed.emit(health as float / max_health)
-			invincibility_node.start()
-			animation_player_node.play("player_damage")
-			invincibility = true
+		velocity = global_position.direction_to(next_path_position) * speed
 
-	if health == 0:
-		print("niggas dead")
+	move_and_slide()
 
 
 func _on_invincibility_timeout() -> void:
@@ -85,3 +87,13 @@ func _on_invincibility_timeout() -> void:
 
 func _on_cooldown_timeout() -> void:
 	cooldown = false
+
+
+func take_damage() -> void:
+	if invincibility:
+		return
+	health -= 1
+	health_changed.emit(health as float / max_health)
+	invincibility_node.start()
+	animation_player_node.play("player_damage")
+	invincibility = true

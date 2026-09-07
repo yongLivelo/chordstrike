@@ -4,9 +4,6 @@
 [ext_resource type="Texture2D" uid="uid://bkednpqhrfch7" path="res://scenes/player/player.png" id="2_4kuee"]
 [ext_resource type="Script" uid="uid://gv54t8mub85i" path="res://scenes/player/enemy_generator.gd" id="3_524rm"]
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_7k104"]
-size = Vector2(144, 144)
-
 [sub_resource type="Curve2D" id="Curve2D_gfjak"]
 _data = {
 "points": PackedVector2Array(0, 0, 0, 0, -1088, -640, 0, 0, 0, 0, 1088, -640, 0, 0, 0, 0, 1088, 640, 0, 0, 0, 0, -1088, 640, 0, 0, 0, 0, -1088, -640)
@@ -50,7 +47,9 @@ _data = {
 &"player_damage": SubResource("Animation_524rm")
 }
 
-[node name="Player" type="CharacterBody2D" unique_id=772285022 groups=["player"]]
+[node name="Player" type="CharacterBody2D" unique_id=772285022 groups=["players"]]
+collision_layer = 2
+collision_mask = 3
 motion_mode = 1
 script = ExtResource("1_g2els")
 
@@ -63,9 +62,6 @@ scale = Vector2(0.27999955, 0.27999955)
 texture = ExtResource("2_4kuee")
 
 [node name="AudioStreamPlayer2D" type="AudioStreamPlayer2D" parent="." unique_id=1048324306]
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=2134837825]
-shape = SubResource("RectangleShape2D_7k104")
 
 [node name="Cooldown" type="Timer" parent="." unique_id=420057454]
 wait_time = 0.5
@@ -92,6 +88,9 @@ position = Vector2(-1088, -640)
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=769789883]
 libraries/ = SubResource("AnimationLibrary_tpg5x")
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="." unique_id=1137798319]
+polygon = PackedVector2Array(-72, 37, -13, 72, -7, 72, 54, 37, 54, 5, 70, 5, 70, -5, 54, -5, 54, -37, -7, -72, -13, -72, -72, -38)
 
 [connection signal="timeout" from="Cooldown" to="." method="_on_cooldown_timeout"]
 [connection signal="timeout" from="EnemyGeneratorTimer" to="Path2D" method="_on_timer_timeout"]
