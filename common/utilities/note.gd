@@ -40,35 +40,23 @@ static func all_natural_tones() -> Array[Note]:
 	return notes
 
 
+const TONE_COLORS: Dictionary = {
+	tone.C: Color.RED,
+	tone.CS: Color(1, 0.325, 0.286),
+	tone.D: Color.ORANGE,
+	tone.DS: Color(1, 0.682, 0.259),
+	tone.E: Color.YELLOW,
+	tone.F: Color.GREEN,
+	tone.FS: Color(0, 1, 1),
+	tone.G: Color.BLUE,
+	tone.GS: Color(0.29, 0.25, 0.51),
+	tone.A: Color.INDIGO,
+	tone.AS: Color(0.394, 0.25, 0.755),
+	tone.B: Color.VIOLET,
+	tone.C2: Color.RED,
+}
+
+
 func get_color() -> Color:
-	var base: Color
-	match tone_played:
-		tone.C:
-			base = Color.RED
-		tone.CS:
-			base = Color(0.75, 0.125, 0)
-		tone.D:
-			base = Color.ORANGE
-		tone.DS:
-			base = Color(0.9, 0.6, 0)
-		tone.E:
-			base = Color.YELLOW
-		tone.F:
-			base = Color.GREEN
-		tone.FS:
-			base = Color(0.3, 0.6, 0.6)
-		tone.G:
-			base = Color.BLUE
-		tone.GS:
-			base = Color(0.25, 0.25, 0.75)
-		tone.A:
-			base = Color.INDIGO
-		tone.AS:
-			base = Color(0.4, 0.25, 0.7)
-		tone.B:
-			base = Color(0.93, 0.55, 0.93)
-		tone.C2:
-			base = Color.RED
-		_:
-			base = Color.WHITE
+	var base: Color = TONE_COLORS.get(tone_played, Color.WHITE)
 	return base * 2.0

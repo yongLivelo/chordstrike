@@ -2,7 +2,12 @@
 
 [ext_resource type="Script" uid="uid://o6y473eamvn7" path="res://scenes/player/player.gd" id="1_g2els"]
 [ext_resource type="Texture2D" uid="uid://bkednpqhrfch7" path="res://scenes/player/player.png" id="2_4kuee"]
+[ext_resource type="Script" uid="uid://cqc05y2vmmdvp" path="res://scenes/player/player_stats.gd" id="2_524rm"]
 [ext_resource type="Script" uid="uid://gv54t8mub85i" path="res://scenes/player/enemy_generator.gd" id="3_524rm"]
+
+[sub_resource type="Resource" id="Resource_4kuee"]
+script = ExtResource("2_524rm")
+metadata/_custom_type_script = "uid://cqc05y2vmmdvp"
 
 [sub_resource type="Curve2D" id="Curve2D_gfjak"]
 _data = {
@@ -52,6 +57,7 @@ collision_layer = 2
 collision_mask = 3
 motion_mode = 1
 script = ExtResource("1_g2els")
+stats = SubResource("Resource_4kuee")
 
 [node name="Marker2D" type="Marker2D" parent="." unique_id=910229922]
 position = Vector2(69, 0)
@@ -64,20 +70,19 @@ texture = ExtResource("2_4kuee")
 [node name="AudioStreamPlayer2D" type="AudioStreamPlayer2D" parent="." unique_id=1048324306]
 
 [node name="Cooldown" type="Timer" parent="." unique_id=420057454]
-wait_time = 0.5
+wait_time = 0.2
 
 [node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1631421170]
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=450363150]
 
-[node name="EnemyGeneratorTimer" type="Timer" parent="." unique_id=1971594018]
-wait_time = 2.0
-autostart = true
-
 [node name="Path2D" type="Path2D" parent="." unique_id=2000573939]
 top_level = true
 curve = SubResource("Curve2D_gfjak")
 script = ExtResource("3_524rm")
+
+[node name="EnemyGeneratorTimer" type="Timer" parent="Path2D" unique_id=1971594018]
+autostart = true
 
 [node name="PathFollow2D" type="PathFollow2D" parent="Path2D" unique_id=674645590]
 position = Vector2(-1088, -640)
@@ -93,5 +98,5 @@ libraries/ = SubResource("AnimationLibrary_tpg5x")
 polygon = PackedVector2Array(-72, 37, -13, 72, -7, 72, 54, 37, 54, 5, 70, 5, 70, -5, 54, -5, 54, -37, -7, -72, -13, -72, -72, -38)
 
 [connection signal="timeout" from="Cooldown" to="." method="_on_cooldown_timeout"]
-[connection signal="timeout" from="EnemyGeneratorTimer" to="Path2D" method="_on_timer_timeout"]
+[connection signal="timeout" from="Path2D/EnemyGeneratorTimer" to="Path2D" method="_on_timer_timeout"]
 [connection signal="timeout" from="Invincibility" to="." method="_on_invincibility_timeout"]

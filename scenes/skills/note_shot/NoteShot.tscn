@@ -6,10 +6,26 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_tx730"]
 size = Vector2(24.956757, 15.122318)
 
+[sub_resource type="Curve" id="Curve_kk7mt"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_0d8el"]
+curve = SubResource("Curve_kk7mt")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_6ep3h"]
+spread = 180.0
+initial_velocity_min = 50.0
+initial_velocity_max = 100.0
+gravity = Vector3(0, 0, 0)
+scale_min = 2.0
+scale_max = 3.0
+scale_curve = SubResource("CurveTexture_0d8el")
+
 [node name="NoteShot" type="Area2D" unique_id=1916177601]
 visibility_layer = 33
 collision_layer = 0
-collision_mask = 7
+collision_mask = 4
 script = ExtResource("1_70ml7")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=592667144]
@@ -27,6 +43,14 @@ shape = SubResource("RectangleShape2D_tx730")
 wait_time = 5.0
 one_shot = true
 autostart = true
+
+[node name="GPUParticles2D" type="GPUParticles2D" parent="." unique_id=241936552]
+emitting = false
+amount = 20
+lifetime = 0.5
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_6ep3h")
 
 [connection signal="body_entered" from="." to="." method="_on_body_entered"]
 [connection signal="timeout" from="Timer" to="." method="_on_timer_timeout"]

@@ -15,6 +15,7 @@ collision_layer = 4
 collision_mask = 7
 motion_mode = 1
 script = ExtResource("1_ijb3o")
+speed = 400
 metadata/_edit_horizontal_guides_ = [-192.0, -176.0]
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=432183470]

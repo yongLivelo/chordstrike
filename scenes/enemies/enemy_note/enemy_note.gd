@@ -5,6 +5,8 @@ extends CharacterBody2D
 @onready var attack_range_node: Area2D = $AttackRange
 @onready var player: CharacterBody2D = get_tree().get_first_node_in_group("players") as CharacterBody2D
 @export var speed: int = 100
+@export var base_points: int = 100
+
 var is_attacking: bool = false
 var attacking: CharacterBody2D
 var note: Note
@@ -17,7 +19,13 @@ func _ready():
 
 
 func note_shot_hit(note_shot: Node2D) -> void:
-	if note_shot.note.tone_played == note.tone_played:
+	var multiplier: float = 1.0 + (player.stats.combo * 0.1)
+
+	if note_shot.note.tone_played != note.tone_played:
+		player.stats.combo = 0
+	else:
+		player.stats.combo += 1
+		player.stats.score += int(base_points * multiplier)
 		queue_free()
 
 
