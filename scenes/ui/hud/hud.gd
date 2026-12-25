@@ -24,6 +24,7 @@ const LETTERS_PER_SECOND: float = 55.0
 @onready var fade_node: ColorRect = $Fade
 
 var stats: PlayerStats
+var shows_multiplier: bool = true
 var shown_score: int = 0
 var health: int = 0
 var banner_tween: Tween
@@ -77,7 +78,7 @@ func _on_health_change(cur_health: int, base_health: int) -> void:
 
 func _on_combo_change(cur_combo: int) -> void:
 	combo_node.visible = cur_combo > 1
-	multiplier_node.visible = combo_node.visible
+	multiplier_node.visible = combo_node.visible and shows_multiplier
 	combo_node.text = "%d COMBO" % cur_combo
 	multiplier_node.text = "SCORE ×%.1f" % stats.get_multiplier()
 	combo_node.modulate = Color.from_hsv(fposmod(0.5 + cur_combo * 0.015, 1.0), minf(cur_combo * 0.05, 0.6), 1.0)
@@ -124,9 +125,11 @@ func show_task(title: String, hint: String = "") -> void:
 	task_hint_node.text = hint
 
 
-func show_scores(shown: bool) -> void:
+## Only the endless mode shows a score. The tutorial shows the multiplier alone, to teach what a combo does.
+func show_scores(shown: bool, multiplier_shown: bool) -> void:
 	score_node.visible = shown
 	best_node.visible = shown
+	shows_multiplier = multiplier_shown
 
 
 ## Tells a line of the story and waits until the player goes on.

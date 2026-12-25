@@ -47,6 +47,7 @@ static var skip_title: bool = false
 @onready var chapter_list_node: Control = $Chapters/Panel/List/Buttons
 
 var current: screen
+var is_best: bool = false
 
 
 func _ready() -> void:
@@ -85,6 +86,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _open(which: screen) -> void:
+	# Ctrl+C in a terminal ends the game without a word, but going there pauses it first.
+	_save_best()
 	current = which
 	title_node.text = ["CHORDSTRIKE", "PAUSED", "GAME OVER"][which]
 	if which == screen.TITLE and not Settings.get_value("tutorial_done"):
@@ -203,17 +206,20 @@ func _get_best_key() -> String:
 	return Settings.BEST_SCORES[director.generator.DIFFICULTIES.find(director.generator.difficulty)]
 
 
-## Whether this run is a new record. Leaving through the menu or closing the window counts too.
+## Whether this run is a new record, which is saved whenever play stops.
 func _save_best() -> bool:
 	# Another window of the game may have set a better one since.
 	Settings.config.load(Settings.path)
-	var is_best: bool = director.generator.is_endless and player.stats.score > Settings.get_value(_get_best_key())
+	var best: int = Settings.get_value(_get_best_key())
+	# Once it is saved, this run only equals the record.
+	is_best = director.generator.is_endless and (player.stats.score > best or is_best and player.stats.score == best)
 	if is_best:
 		Settings.set_value(_get_best_key(), player.stats.score)
 	return is_best
 
 
 func _on_player_died() -> void:
+	_save_best()
 	await get_tree().create_timer(GAME_OVER_DELAY, true, false, true).timeout
 	var stats: PlayerStats = player.stats
 	var lines: PackedStringArray = []
@@ -254,7 +260,6 @@ func _on_restart_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
-	_save_best()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -269,5 +274,4 @@ func _on_back_pressed() -> void:
 
 
 func _on_quit_pressed() -> void:
-	_save_best()
 	get_tree().quit()

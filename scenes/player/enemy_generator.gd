@@ -125,18 +125,24 @@ func _generate_enemy() -> void:
 	if step.has("kind"):
 		kinds[kind] = step.weight
 	if kind == "triad":
+		# Its chord is named first, so its own banner comes with the triad itself.
+		spawned.connect(_introduce, CONNECT_ONE_SHOT)
 		_send_triad()
 		return
 	# A step with new notes starts with one of those.
 	var enemy: EnemyNote = spawn(kind, step.get("tones", tones))
 	if step.has("kind"):
-		get_tree().call_group("hud", "show_banner", enemy.display_name, enemy.hint)
+		_introduce(enemy)
 	elif step.tones == SHARPS:
 		get_tree().call_group("hud", "show_banner", "SHARPS", "Hold %s to see and play them" % NoteKeys.get_key_name("shift").capitalize())
 	else:
 		var new_notes: Array[Note] = Note.from_tones(step.tones)
 		var names: Array = new_notes.map(func(note: Note) -> String: return note.get_display_name())
 		get_tree().call_group("hud", "show_banner", "  ".join(names), "Play them with  " + "  ".join(new_notes.map(NoteKeys.get_note_key)))
+
+
+func _introduce(enemy: EnemyNote) -> void:
+	get_tree().call_group("hud", "show_banner", enemy.display_name, enemy.hint)
 
 
 ## A chord the player hasn't met yet is named and heard first.

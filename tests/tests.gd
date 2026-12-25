@@ -25,7 +25,7 @@ func _ready() -> void:
 	var own_path: String = Settings.path
 	var own_settings: String = FileAccess.get_file_as_string(own_path)
 	Settings.path = "user://test_settings.cfg"
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_chord_warning", "_test_key_lights"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_chord_warning", "_test_key_lights", "_test_multiplier"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -264,12 +264,16 @@ func _test_timeline() -> void:
 		_check(enemy.notes[0].tone_played in [Note.tone.C, Note.tone.D, Note.tone.E], "a run starts with C, D and E only")
 	for i in generator.TIMELINE.size():
 		generator._physics_process(1000.0)
+	var hints: Array[String] = []
 	while generator.waiting or generator.next_triad:
 		generator._generate_enemy()
+		hints.append(level.get_node("Hud").banner_hint_node.text)
 	var all: Array = generator.tones.duplicate()
 	all.sort()
 	_check(all == Note.tone.values(), "and ends with every note")
 	_check(generator.kinds.size() == 5, "and every kind of enemy")
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		_check(enemy.display_name == "NOTE" or enemy.hint in hints, "the first %s comes with its hint" % enemy.display_name)
 
 
 func _test_silence() -> void:
@@ -280,6 +284,7 @@ func _test_silence() -> void:
 		for tone in tones:
 			_shoot(enemy, tone)
 	_check(enemy.is_final() and not enemy.is_queued_for_deletion(), "after the song only a chord is left")
+	_check(enemy.push_velocity == Vector2.ZERO, "and it is not thrown out of the reach of that chord")
 	_shoot(enemy, Note.tone.A)
 	enemy.chord_hit(_notes([Note.tone.C, Note.tone.E, Note.tone.G]))
 	_check(not enemy.is_queued_for_deletion(), "and it has to be the right one")
@@ -305,6 +310,37 @@ func _test_story_goal() -> void:
 	_check(director.progress == 1.0, "and every one of those does")
 
 
+func _test_story_progress() -> void:
+	var director: Node = level.get_node("Director")
+	var finished_at_once: Dictionary = Story.CHAPTERS[0].merged({"intro": [], "amount": 0}, true)
+	director._play_chapter(finished_at_once)
+	var other_window: ConfigFile = ConfigFile.new()
+	other_window.set_value(Settings.SECTION, "story_chapter", 4)
+	other_window.save(Settings.path)
+	director.ticked.emit(3.0)
+	_check(Settings.get_value("story_chapter") == 4, "finishing an early chapter keeps the progress of another window")
+	Settings.config.set_value(Settings.SECTION, "story_chapter", 0)
+	Settings.config.save(Settings.path)
+	director._play_chapter(finished_at_once)
+	director.ticked.emit(3.0)
+	_check(Settings.get_value("story_chapter") == 1, "and is saved when it is the furthest")
+
+
+func _test_chord_lesson() -> void:
+	var director: Node = level.get_node("Director")
+	for place in [Vector2.ZERO, Vector2(1100, 0), Vector2(-1300, -400), Arena.HALF_SIZE, -Arena.HALF_SIZE]:
+		player.position = place
+		director._teach_chord()
+		director.ticked.emit(1.0)
+		var triads: Array = get_tree().get_nodes_in_group("enemies")
+		_check(triads.size() == 3, "the chord lesson has three triads")
+		for i in triads.size():
+			for j in i:
+				_check(triads[i].position.distance_to(triads[j].position) > 130.0, "with the ship at %s they don't start inside each other" % place)
+		get_tree().call_group("enemies", "free")
+		director.ticked.emit(1.0)
+
+
 func _test_settings() -> void:
 	Settings.config.set_value(Settings.SECTION, "difficulty", "hard")
 	_check(Settings.get_value("difficulty") == Settings.defaults["difficulty"], "a setting of the wrong type falls back to its default")
@@ -321,6 +357,13 @@ func _test_settings() -> void:
 	_check("story_chapter=8" in FileAccess.get_file_as_string(Settings.path + ".broken"), "a damaged file is kept before a save replaces it")
 	DirAccess.remove_absolute(Settings.path + ".broken")
 	# The engine reports the damage, as it should.
+	reports.count = 0
+	var saved: String = FileAccess.get_file_as_string(Settings.path)
+	# With a folder in its place, the new file can't be written, as on a full disk.
+	DirAccess.make_dir_absolute(Settings.path + ".new")
+	Settings.set_value("story_chapter", 1)
+	_check(FileAccess.get_file_as_string(Settings.path) == saved and reports.count == 1, "a save that fails leaves the old file whole and says so")
+	DirAccess.remove_absolute(Settings.path + ".new")
 	reports.count = 0
 
 
@@ -365,6 +408,16 @@ func _test_best_score() -> void:
 	player.stats.score = 150
 	menu.notification(NOTIFICATION_WM_CLOSE_REQUEST)
 	_check(Settings.get_value(key) == 150, "closing the window saves a record too")
+	player.stats.score = 160
+	menu.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(Settings.get_value(key) == 160, "so does going to another window, where Ctrl+C can end the game at once")
+	menu._close()
+	player.take_damage(999)
+	await get_tree().create_timer(menu.GAME_OVER_DELAY + 0.1, true, false, true).timeout
+	_check("NEW BEST!" in menu.results_node.text, "a record that was saved on the way is still announced")
+	player.stats.score = 170
+	menu._on_player_died()
+	_check(Settings.get_value(key) == 170, "and dying saves it before the game over screen comes")
 	var other_window: ConfigFile = ConfigFile.new()
 	other_window.load(Settings.path)
 	other_window.set_value(Settings.SECTION, key, 500)
@@ -407,3 +460,14 @@ func _test_key_lights() -> void:
 	Input.action_press("shift")
 	_check(lit.call(Note.new(Note.tone.F)) == [3], "an F that was waiting lights its own key even if Shift is already down")
 	Input.action_release("shift")
+
+
+func _test_multiplier() -> void:
+	for which in Director.mode.values():
+		Director.current_mode = which
+		await _load_level()
+		player.stats.combo = 5
+		var hud: CanvasLayer = level.get_node("Hud")
+		_check(hud.combo_node.visible, "every mode shows the combo")
+		_check(hud.multiplier_node.visible == (which != Director.mode.STORY), "but the story has no score for it to multiply")
+	Director.current_mode = Director.mode.ENDLESS

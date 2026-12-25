@@ -64,7 +64,13 @@ func set_value(key: String, value: Variant) -> void:
 	config.load(path)
 	# Sliders give decimals even for whole steps.
 	config.set_value(SECTION, key, type_convert(value, typeof(defaults[key])))
-	var error: Error = config.save(path)
+	# Saving over the old file empties it first. On a full disk it would stay empty, and without an error.
+	var new_path: String = path + ".new"
+	var error: Error = config.save(new_path)
+	if not error and FileAccess.get_file_as_bytes(new_path).is_empty():
+		error = ERR_FILE_CANT_WRITE
+	if not error:
+		error = DirAccess.rename_absolute(new_path, path)
 	if error:
 		push_warning("Could not save settings: " + error_string(error))
 	# The window is only touched on request: the desktop may have made it fullscreen by itself.

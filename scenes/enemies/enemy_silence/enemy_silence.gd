@@ -62,7 +62,9 @@ func _remove_note(index: int) -> void:
 	if notes.is_empty():
 		phrase += 1
 		notes = Note.from_tones(FINAL_CHORD if is_final() else Story.SONG[phrase])
-		push(player.global_position.direction_to(global_position) * 1900.0)
+		# The last chord has to reach it, and its notes have to stay in sight.
+		if not is_final():
+			push(player.global_position.direction_to(global_position) * 1900.0)
 		get_tree().call_group("arena", "burst", global_position, COLOR, 2.0)
 		Audio.play("sfx/kill_crescendo")
 		phrase_played.emit(phrase)

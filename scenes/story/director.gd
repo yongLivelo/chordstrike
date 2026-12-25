@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
 
 func start() -> void:
 	Audio.allowed_layers = Audio.LAYERS.size()
-	hud.show_scores(current_mode == mode.ENDLESS)
+	hud.show_scores(current_mode == mode.ENDLESS, current_mode != mode.STORY)
 	match current_mode:
 		mode.ENDLESS:
 			generator.start_endless()
@@ -91,6 +91,8 @@ func _play_chapter(data: Dictionary) -> void:
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	var is_last: bool = chapter == Story.CHAPTERS.size() - 1
+	# Another window of the game may have come further since.
+	Settings.config.load(Settings.path)
 	Settings.set_value("story_chapter", maxi(Settings.get_value("story_chapter"), chapter + 1))
 	await _wait(1.0)
 	if is_last:
@@ -208,7 +210,8 @@ func _teach_chord() -> void:
 	var T: Dictionary = Note.tone
 	var keys: String = ", ".join(Note.from_tones([T.C, T.E, T.G]).map(NoteKeys.get_note_key))
 	hud.show_task("CHORD", "Ten right notes fill the ring around you. It is full now: press %s, then %s for C, E and G." % [NoteKeys.get_key_name("chord").capitalize(), keys])
-	for offset in [Vector2(480, -200), Vector2(-480, -200), Vector2(0, 330)]:
+	# Near a wall the first two come from the same side. In one spot they would push each other out of the arena.
+	for offset in [Vector2(480, -200), Vector2(-640, -200), Vector2(0, 330)]:
 		_spawn_lesson("triad", [T.C, T.E, T.G], offset)
 	# Picked apart by hand, or missed with another chord, they come with a new full ring.
 	while get_tree().get_node_count_in_group("enemies"):
