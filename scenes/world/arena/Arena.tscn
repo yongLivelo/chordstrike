@@ -1,0 +1,42 @@
+[gd_scene format=4 uid="uid://b6pwmyemlxx5m"]
+
+[ext_resource type="Script" uid="uid://my264uj12npc" path="res://scenes/world/arena/arena.gd" id="1_arena"]
+[ext_resource type="Shader" uid="uid://beimlfi25y3x3" path="res://scenes/world/arena/floor.gdshader" id="2_floor"]
+[ext_resource type="FontVariation" path="res://assets/fonts/orbitron_bold.tres" id="3_font"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_floor"]
+shader = ExtResource("2_floor")
+shader_parameter/half_size = Vector2(1600, 1000)
+shader_parameter/ground_color = Color(0.13, 0.1, 0.27, 1)
+shader_parameter/line_color = Color(0.42, 0.36, 1, 1)
+shader_parameter/wall_color = Color(0.75, 0.6, 1, 1)
+shader_parameter/ripples = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/ripple_colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/beat = 0.0
+
+[sub_resource type="LabelSettings" id="LabelSettings_popup"]
+font = ExtResource("3_font")
+font_size = 30
+outline_size = 8
+outline_color = Color(0, 0, 0, 0.6)
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
+light_mode = 1
+
+[sub_resource type="NavigationPolygon" id="NavigationPolygon_arena"]
+vertices = PackedVector2Array(1530, 930, -1530, 930, -1530, -930, 1530, -930)
+polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3)])
+outlines = Array[PackedVector2Array]([PackedVector2Array(-1540, 940, 1540, 940, 1540, -940, -1540, -940)])
+
+[node name="Arena" type="Node2D" unique_id=2102294065 groups=["arena", "graphics"]]
+process_mode = 3
+script = ExtResource("1_arena")
+floor_material = SubResource("ShaderMaterial_floor")
+popup_settings = SubResource("LabelSettings_popup")
+unshaded_material = SubResource("CanvasItemMaterial_unshaded")
+
+[node name="Darkness" type="CanvasModulate" parent="." unique_id=1132950731]
+color = Color(0.13, 0.12, 0.2, 1)
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=479611420]
+navigation_polygon = SubResource("NavigationPolygon_arena")

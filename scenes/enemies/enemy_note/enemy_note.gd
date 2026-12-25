@@ -1,44 +1,132 @@
 extends CharacterBody2D
+class_name EnemyNote
+
+signal died
+
+## Base of every enemy: it holds the notes that still have to be played to kill it.
+## The other enemies only differ in which notes those are and how they change over time.
+
+const FONT: Font = preload("res://assets/fonts/orbitron_bold.tres")
+const LINE_WIDTH: float = 5.0
+const PUSH_FADE: float = 3600.0
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
-@onready var label_node: Label = $Label
-@onready var attack_range_node: Area2D = $AttackRange
-@onready var player: CharacterBody2D = get_tree().get_first_node_in_group("players") as CharacterBody2D
+@onready var collision_shape_node: CollisionShape2D = $CollisionShape2D
+@onready var player: Player = get_tree().get_first_node_in_group("players") as Player
 @export var speed: int = 100
 @export var base_points: int = 100
+@export var damage: int = 1
+@export var kill_sound: String = "kill_note"
+## Shown the first time this enemy appears.
+@export var display_name: String
+@export var hint: String
 
-var is_attacking: bool = false
-var attacking: CharacterBody2D
-var note: Note
+var attacking: Player
+var notes: Array[Note] = []
+## What its notes are picked from.
+var tones: Array = Note.tone.values()
+var push_velocity: Vector2 = Vector2.ZERO
+## Seconds since it appeared.
+var age: float = 0.0
+## 1 right after being hit, fading to 0.
+var flash: float = 0.0
 
 
-func _ready():
-	note = Note.new(randi_range(0, Note.tone.keys().size() - 1))
-	label_node.text = note.get_note_tone().to_upper()
-	modulate = note.get_color()
+func _ready() -> void:
+	notes = _pick_notes()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.5)
+
+
+func _pick_notes() -> Array[Note]:
+	return [Note.new(tones.pick_random())]
 
 
 func note_shot_hit(note_shot: Node2D) -> void:
-	var multiplier: float = 1.0 + (player.stats.combo * 0.1)
-
-	if note_shot.note.tone_played != note.tone_played:
-		player.stats.combo = 0
+	flash = 1.0
+	push(note_shot.direction * 420.0)
+	var index: int = _find_note(note_shot.note)
+	if index >= 0:
+		player.stats.add_right_note()
+		_play_combo_sound()
+		_remove_note(index)
+		return
+	if player.stats.combo > 0:
+		Audio.play("sfx/combo_break")
+		get_tree().call_group("arena", "popup", global_position, "COMBO LOST", Color(1, 0.3, 0.3))
 	else:
+		Audio.play("sfx/ui_move", 0.5)
+		if notes:
+			get_tree().call_group("arena", "popup", global_position, "THAT WAS " + note_shot.note.get_display_name(), Color.WHITE)
+	player.stats.combo = 0
+
+
+## Which of its notes a shot takes away, or -1.
+func _find_note(shot: Note) -> int:
+	return notes.find_custom(func(note: Note) -> bool: return note.tone_played == shot.tone_played)
+
+
+## A chord plays its notes in every octave and takes all matching ones at once.
+func chord_hit(chord: Array[Note]) -> void:
+	flash = 1.0
+	push(player.global_position.direction_to(global_position) * 1300.0)
+	var hit: bool = false
+	for i in range(notes.size() - 1, -1, -1):
+		var pitch: int = notes[i].get_pitch_class()
+		if chord.any(func(note: Note) -> bool: return note.get_pitch_class() == pitch):
+			hit = true
+			_remove_note(i)
+	if hit:
 		player.stats.combo += 1
-		player.stats.score += int(base_points * multiplier)
-		queue_free()
 
 
-func _physics_process(_delta: float) -> void:
-	nav_agent_node.target_position = player.global_position
-	var next_path_position: Vector2 = nav_agent_node.get_next_path_position()
-	if nav_agent_node.is_navigation_finished() or attacking:
-		velocity = Vector2.ZERO
-	else:
-		velocity = global_position.direction_to(next_path_position) * speed
+func push(impulse: Vector2) -> void:
+	push_velocity = impulse
+
+
+func _remove_note(index: int) -> void:
+	var color: Color = notes[index].get_color()
+	notes.remove_at(index)
+	if notes.is_empty():
+		_die(color)
+
+
+func _die(color: Color) -> void:
+	var points: int = int(base_points * player.stats.get_multiplier())
+	player.stats.score += points
+	Audio.play("sfx/" + kill_sound)
+	get_tree().call_group("arena", "burst", global_position, color, 1.0)
+	get_tree().call_group("arena", "popup", global_position, "+%d" % points, color)
+	died.emit()
+	queue_free()
+
+
+func _play_combo_sound() -> void:
+	# Climbs the minor pentatonic scale, which fits the music.
+	const SCALE: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
+	var step: int = SCALE[mini(player.stats.combo - 1, SCALE.size() - 1)]
+	Audio.play("sfx/combo", 2.0 ** (step / 12.0), -4.0)
+
+
+func _process(delta: float) -> void:
+	age += delta
+	flash = move_toward(flash, 0.0, 5.0 * delta)
+	queue_redraw()
+
+
+func _physics_process(delta: float) -> void:
+	velocity = push_velocity
+	push_velocity = push_velocity.move_toward(Vector2.ZERO, PUSH_FADE * delta)
+	if not attacking:
+		nav_agent_node.target_position = player.global_position
+		velocity += _get_walk_velocity(global_position.direction_to(nav_agent_node.get_next_path_position()))
 	move_and_slide()
-	if attacking and attacking.has_method("take_damage"):
-		attacking.take_damage()
+	if attacking:
+		attacking.take_damage(damage)
+
+
+func _get_walk_velocity(direction: Vector2) -> Vector2:
+	return direction * speed
 
 
 func _on_attack_range_body_entered(body: Node2D) -> void:
@@ -49,3 +137,55 @@ func _on_attack_range_body_entered(body: Node2D) -> void:
 func _on_attack_range_body_exited(body: Node2D) -> void:
 	if body.is_in_group("players"):
 		attacking = null
+
+
+func _draw() -> void:
+	if notes.is_empty():
+		return
+	_draw_stem(36.0, 1 if notes[0].is_natural() else 2, notes[0].get_color())
+	_draw_head(Vector2.ZERO, 36.0, notes[0])
+
+
+## A note head with its letter.
+func _draw_head(center: Vector2, radius: float, note: Note) -> void:
+	var color: Color = note.get_color().lerp(Color.WHITE, flash)
+	draw_circle(center, radius, Color(0.02, 0.02, 0.05, 0.92), true, -1.0, true)
+	draw_circle(center, radius, Color(color, 0.16), true, -1.0, true)
+	draw_circle(center, radius, color, false, LINE_WIDTH, true)
+	_draw_text(center, note.get_display_name(), int(radius * 0.95), color.lerp(Color.WHITE, 0.55))
+	if Settings.get_value("key_hints"):
+		_draw_key_hint(center + Vector2(0, radius), note)
+
+
+## A little key cap with the key to press, and an arrow like the one on Shift for sharps.
+func _draw_key_hint(center: Vector2, note: Note) -> void:
+	const INK: Color = Color(0.05, 0.04, 0.12)
+	var sharp: bool = not note.is_natural()
+	var key: String = NoteKeys.get_note_key(note)
+	var key_width: float = FONT.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var width: float = maxf(key_width + 12.0, 25.0) + (17.0 if sharp else 0.0)
+	draw_rect(Rect2(center - Vector2(width / 2.0 + 2.0, 14.0), Vector2(width + 4.0, 28.0)), INK)
+	draw_rect(Rect2(center - Vector2(width / 2.0, 12.0), Vector2(width, 24.0)), Color(0.86, 0.86, 0.95))
+	if sharp:
+		var at: Vector2 = center + Vector2(-width / 2.0 + 13.0, 0)
+		var arrow: PackedVector2Array = [Vector2(0, -8), Vector2(8, 0), Vector2(3, 0), Vector2(3, 7), Vector2(-3, 7), Vector2(-3, 0), Vector2(-8, 0)]
+		draw_colored_polygon(Transform2D(0.0, at) * arrow, INK)
+	_draw_text(center + Vector2(9.0 if sharp else 0.0, 0), key, 17, INK)
+
+
+func _draw_text(center: Vector2, text: String, font_size: int, color: Color) -> void:
+	var width: float = FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline: float = (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2.0
+	draw_string(FONT, center + Vector2(-width / 2.0, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+## The stem of a note head, with one flag for naturals and two for sharps. It leans back as the note moves.
+func _draw_stem(radius: float, flags: int, color: Color) -> void:
+	var top: Vector2 = Vector2(radius - clampf(velocity.x * 0.05, -16.0, 16.0), -radius * 2.3)
+	draw_line(Vector2(radius - LINE_WIDTH / 2.0, 0), top, color, LINE_WIDTH, true)
+	for i in flags:
+		var start: Vector2 = top + Vector2(0, i * 17.0)
+		var flag: PackedVector2Array = []
+		for step in 9:
+			flag.append(start.bezier_interpolate(start + Vector2(4, 20), start + Vector2(30, 18), start + Vector2(20, 46), step / 8.0))
+		draw_polyline(flag, color, LINE_WIDTH, true)

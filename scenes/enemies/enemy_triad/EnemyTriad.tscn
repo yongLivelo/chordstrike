@@ -1,0 +1,35 @@
+[gd_scene format=3 uid="uid://ckduw58i0dyyc"]
+
+[ext_resource type="Script" uid="uid://dkrggy2j1dt2p" path="res://scenes/enemies/enemy_triad/enemy_triad.gd" id="1_enemy"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 64.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_attack"]
+radius = 70.0
+
+[node name="EnemyTriad" type="CharacterBody2D" unique_id=1320067030 groups=["enemies"]]
+collision_layer = 4
+collision_mask = 7
+motion_mode = 1
+script = ExtResource("1_enemy")
+speed = 170
+base_points = 300
+kill_sound = "kill_triad"
+display_name = "TRIAD"
+hint = "Play all three notes, or strike its chord"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1771438187]
+shape = SubResource("CircleShape2D_body")
+
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=636773467]
+
+[node name="AttackRange" type="Area2D" parent="." unique_id=123320472]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackRange" unique_id=424962064]
+shape = SubResource("CircleShape2D_attack")
+
+[connection signal="body_entered" from="AttackRange" to="." method="_on_attack_range_body_entered"]
+[connection signal="body_exited" from="AttackRange" to="." method="_on_attack_range_body_exited"]

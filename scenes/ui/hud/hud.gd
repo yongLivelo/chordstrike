@@ -1,22 +1,57 @@
 extends CanvasLayer
 
-@onready var health_bar_node: ProgressBar = $Control/HealthBar
+signal dialog_advanced
+
+const LOW_HEALTH: int = 3
+const COMBO_MILESTONE: int = 10
+const LETTERS_PER_SECOND: float = 55.0
+
+@onready var health_bar_node: Control = $Control/HealthBar
 @onready var score_node: Label = $Control/Score
+@onready var best_node: Label = $Control/Best
 @onready var combo_node: Label = $Control/Combo
+@onready var multiplier_node: Label = $Control/Multiplier
+@onready var note_keys_node: Control = $Control/NoteKeys
+@onready var banner_node: Control = $Control/Banner
+@onready var banner_title_node: Label = $Control/Banner/Title
+@onready var banner_hint_node: Label = $Control/Banner/Hint
+@onready var damage_overlay_node: TextureRect = $Control/DamageOverlay
+@onready var task_node: Label = $Control/Task
+@onready var task_hint_node: Label = $Control/Task/Hint
+@onready var dialog_node: Control = $Control/Dialog
+@onready var dialog_text_node: Label = $Control/Dialog/List/Text
+@onready var dialog_key_node: Label = $Control/Dialog/List/Key
+@onready var fade_node: ColorRect = $Fade
+
+var stats: PlayerStats
+var shown_score: int = 0
+var health: int = 0
+var banner_tween: Tween
+var score_tween: Tween
+var combo_tween: Tween
+var overlay_tween: Tween
+var dialog_tween: Tween
 
 
 func _ready() -> void:
+	banner_node.modulate.a = 0.0
+	dialog_key_node.text = "%s  >" % NoteKeys.get_key_name("chord")
+	best_node.text = "BEST %d" % Settings.get_value(Settings.BEST_SCORES[clampi(Settings.get_value("difficulty"), 0, 2)])
 	var player = get_tree().get_first_node_in_group("players")
 	if player:
+		note_keys_node.player = player
 		if not player.is_node_ready():
 			await player.ready
 
 		setup_stats(player.stats)
+		player.note_played.connect(note_keys_node.light_up)
+		player.chord_played.connect(_on_chord_played)
 
 
 func setup_stats(player_stats: PlayerStats) -> void:
 	if not player_stats:
 		return
+	stats = player_stats
 
 	if not player_stats.health_change.is_connected(_on_health_change):
 		player_stats.health_change.connect(_on_health_change)
@@ -31,13 +66,102 @@ func setup_stats(player_stats: PlayerStats) -> void:
 
 
 func _on_health_change(cur_health: int, base_health: int) -> void:
-	health_bar_node.max_value = base_health
-	health_bar_node.value = cur_health
+	health_bar_node.show_health(cur_health, base_health)
+	var resting_alpha: float = 0.45 if cur_health <= LOW_HEALTH else 0.0
+	if cur_health < health:
+		damage_overlay_node.modulate.a = 1.0
+	health = cur_health
+	overlay_tween = _restart(overlay_tween)
+	overlay_tween.tween_property(damage_overlay_node, "modulate:a", resting_alpha, 0.6)
 
 
 func _on_combo_change(cur_combo: int) -> void:
-	combo_node.text = "combo: " + str(cur_combo)
+	combo_node.visible = cur_combo > 1
+	multiplier_node.visible = combo_node.visible
+	combo_node.text = "%d COMBO" % cur_combo
+	multiplier_node.text = "SCORE ×%.1f" % stats.get_multiplier()
+	combo_node.modulate = Color.from_hsv(fposmod(0.5 + cur_combo * 0.015, 1.0), minf(cur_combo * 0.05, 0.6), 1.0)
+
+	var is_milestone: bool = cur_combo > 0 and cur_combo % COMBO_MILESTONE == 0
+	if is_milestone:
+		Audio.play("sfx/combo_milestone")
+	combo_node.pivot_offset = Vector2(combo_node.size.x, combo_node.size.y / 2.0)
+	combo_node.scale = Vector2.ONE * (1.6 if is_milestone else 1.2)
+	combo_tween = _restart(combo_tween)
+	combo_tween.tween_property(combo_node, "scale", Vector2.ONE, 0.5 if is_milestone else 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _on_score_change(cur_score: int) -> void:
-	score_node.text = "score: " + str(cur_score)
+	score_tween = _restart(score_tween)
+	score_tween.tween_method(_show_score, shown_score, cur_score, 0.35)
+
+
+func _show_score(value: int) -> void:
+	shown_score = value
+	score_node.text = str(value)
+
+
+func _on_chord_played(chord_name: String) -> void:
+	if chord_name:
+		show_banner(chord_name.to_upper(), "")
+	else:
+		show_banner("DISSONANCE", "Those three notes are not a chord")
+
+
+## A title and a line of text in the upper part of the screen, for a few seconds.
+func show_banner(title: String, hint: String) -> void:
+	banner_title_node.text = title
+	banner_hint_node.text = hint
+	banner_tween = _restart(banner_tween)
+	banner_tween.tween_property(banner_node, "modulate:a", 1.0, 0.2)
+	banner_tween.tween_interval(3.2 if hint else 0.8)
+	banner_tween.tween_property(banner_node, "modulate:a", 0.0, 0.5)
+
+
+## What to do right now. Stays until it is replaced, and an empty title takes it away.
+func show_task(title: String, hint: String = "") -> void:
+	task_node.text = title
+	task_hint_node.text = hint
+
+
+func show_scores(shown: bool) -> void:
+	score_node.visible = shown
+	best_node.visible = shown
+
+
+## Tells a line of the story and waits until the player goes on.
+func say(text: String) -> void:
+	dialog_text_node.text = text
+	dialog_text_node.visible_ratio = 0.0
+	dialog_node.show()
+	dialog_tween = _restart(dialog_tween)
+	dialog_tween.tween_property(dialog_text_node, "visible_ratio", 1.0, text.length() / LETTERS_PER_SECOND)
+	await dialog_advanced
+	dialog_node.hide()
+
+
+## Before anything else gets the key, because Space also opens a chord.
+func _input(event: InputEvent) -> void:
+	if not dialog_node.visible or not event.is_action_pressed("ui_accept"):
+		return
+	get_viewport().set_input_as_handled()
+	Audio.play("sfx/ui_move")
+	if dialog_text_node.visible_ratio < 1.0:
+		dialog_tween.kill()
+		dialog_text_node.visible_ratio = 1.0
+	else:
+		dialog_advanced.emit()
+
+
+## To black with 1, back from it with 0.
+func fade(alpha: float) -> void:
+	fade_node.color.a = 1.0 - alpha
+	var tween: Tween = create_tween()
+	tween.tween_property(fade_node, "color:a", alpha, 0.6)
+	await tween.finished
+
+
+func _restart(tween: Tween) -> Tween:
+	if tween:
+		tween.kill()
+	return create_tween()

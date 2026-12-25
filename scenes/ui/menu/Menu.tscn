@@ -1,0 +1,464 @@
+[gd_scene format=3 uid="uid://4tkjx0e6hadu"]
+
+[ext_resource type="Script" uid="uid://dm6s74ueqgbl4" path="res://scenes/ui/menu/menu.gd" id="1_menu"]
+[ext_resource type="Theme" uid="uid://b24uv2ghutf2q" path="res://common/theme.tres" id="2_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 56.0
+content_margin_top = 40.0
+content_margin_right = 56.0
+content_margin_bottom = 40.0
+bg_color = Color(0.05, 0.04, 0.12, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.42, 0.36, 0.85, 0.7)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[node name="Menu" type="CanvasLayer" unique_id=1456376119]
+process_mode = 3
+layer = 2
+script = ExtResource("1_menu")
+
+[node name="Dim" type="ColorRect" parent="." unique_id=2039365343]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.01, 0.005, 0.03, 0.66)
+
+[node name="Main" type="CenterContainer" parent="." unique_id=916660156]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+
+[node name="List" type="VBoxContainer" parent="Main" unique_id=204986915]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Main/List" unique_id=1708886937]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.54, 1, 1)
+theme_override_font_sizes/font_size = 104
+text = "CHORDSTRIKE"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Main/List" unique_id=735752998]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "PLAY THE NOTE. STRIKE THE CHORD."
+horizontal_alignment = 1
+
+[node name="Results" type="Label" parent="Main/List" unique_id=1680892721]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+
+[node name="Gap" type="Control" parent="Main/List" unique_id=1247567857]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+
+[node name="Buttons" type="HFlowContainer" parent="Main/List"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 18
+alignment = 1
+
+[node name="Resume" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "RESUME"
+
+[node name="Restart" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "RESTART"
+
+[node name="Story" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+focus_neighbor_right = NodePath("../Endless")
+text = "STORY"
+
+[node name="Endless" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+focus_neighbor_left = NodePath("../Story")
+focus_neighbor_right = NodePath("../Tutorial")
+text = "ENDLESS"
+
+[node name="Tutorial" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+focus_neighbor_left = NodePath("../Endless")
+text = "TUTORIAL"
+
+[node name="Settings" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "SETTINGS"
+
+[node name="MainMenu" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "MAIN MENU"
+
+[node name="Quit" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "QUIT"
+
+[node name="Controls" type="HBoxContainer" parent="." unique_id=946282782]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -110.0
+offset_bottom = -48.0
+grow_horizontal = 2
+grow_vertical = 0
+theme = ExtResource("2_theme")
+theme_override_constants/separation = 64
+alignment = 1
+
+[node name="Move" type="VBoxContainer" parent="Controls" unique_id=1127798043]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Controls/Move" unique_id=931262442]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "MOVE"
+horizontal_alignment = 1
+
+[node name="Key" type="Label" parent="Controls/Move" unique_id=957288943]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "HOLD MOUSE BUTTON"
+horizontal_alignment = 1
+
+[node name="Aim" type="VBoxContainer" parent="Controls" unique_id=1656076215]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Controls/Aim" unique_id=1887834143]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "AIM"
+horizontal_alignment = 1
+
+[node name="Key" type="Label" parent="Controls/Aim" unique_id=1082695716]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "MOUSE"
+horizontal_alignment = 1
+
+[node name="Notes" type="VBoxContainer" parent="Controls" unique_id=911713093]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Controls/Notes" unique_id=639457710]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "SHOOT A NOTE"
+horizontal_alignment = 1
+
+[node name="Key" type="Label" parent="Controls/Notes" unique_id=1270645587]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Q W E R A S D"
+horizontal_alignment = 1
+
+[node name="Sharps" type="VBoxContainer" parent="Controls" unique_id=1183319997]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Controls/Sharps" unique_id=833680297]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "SHARPS"
+horizontal_alignment = 1
+
+[node name="Key" type="Label" parent="Controls/Sharps" unique_id=1814474656]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "HOLD SHIFT"
+horizontal_alignment = 1
+
+[node name="Chord" type="VBoxContainer" parent="Controls" unique_id=2036034349]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Controls/Chord" unique_id=1716647384]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "CHORD"
+horizontal_alignment = 1
+
+[node name="Key" type="Label" parent="Controls/Chord" unique_id=216680768]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "SPACE, THEN 3 NOTES"
+horizontal_alignment = 1
+
+[node name="Settings" type="CenterContainer" parent="." unique_id=1782575677]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+
+[node name="Panel" type="PanelContainer" parent="Settings" unique_id=109358849]
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="List" type="VBoxContainer" parent="Settings/Panel" unique_id=18105931]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Settings/Panel/List" unique_id=557685526]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="MasterVolumeRow" type="HBoxContainer" parent="Settings/Panel/List" unique_id=487497829]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/MasterVolumeRow" unique_id=831051270]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "MASTER VOLUME"
+
+[node name="MasterVolume" type="HSlider" parent="Settings/Panel/List/MasterVolumeRow" unique_id=38073721]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+
+[node name="Value" type="Label" parent="Settings/Panel/List/MasterVolumeRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="MusicVolumeRow" type="HBoxContainer" parent="Settings/Panel/List" unique_id=457350593]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/MusicVolumeRow" unique_id=1153096587]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "MUSIC"
+
+[node name="MusicVolume" type="HSlider" parent="Settings/Panel/List/MusicVolumeRow" unique_id=1411896503]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+
+[node name="Value" type="Label" parent="Settings/Panel/List/MusicVolumeRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="SfxVolumeRow" type="HBoxContainer" parent="Settings/Panel/List" unique_id=1666178913]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/SfxVolumeRow" unique_id=1885154646]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "SOUND EFFECTS"
+
+[node name="SfxVolume" type="HSlider" parent="Settings/Panel/List/SfxVolumeRow" unique_id=1604646770]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+
+[node name="Value" type="Label" parent="Settings/Panel/List/SfxVolumeRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="GraphicsRow" type="HBoxContainer" parent="Settings/Panel/List"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/GraphicsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "GRAPHICS"
+
+[node name="Graphics" type="HSlider" parent="Settings/Panel/List/GraphicsRow"]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+max_value = 2.0
+rounded = true
+
+[node name="Value" type="Label" parent="Settings/Panel/List/GraphicsRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="DifficultyRow" type="HBoxContainer" parent="Settings/Panel/List"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/DifficultyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "DIFFICULTY (NEXT RUN)"
+
+[node name="Difficulty" type="HSlider" parent="Settings/Panel/List/DifficultyRow"]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+max_value = 2.0
+rounded = true
+
+[node name="Value" type="Label" parent="Settings/Panel/List/DifficultyRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="KeyHints" type="CheckButton" parent="Settings/Panel/List"]
+layout_mode = 2
+text = "SHOW KEYS ON ENEMIES"
+
+[node name="RawInput" type="CheckButton" parent="Settings/Panel/List"]
+layout_mode = 2
+text = "RAW MOUSE INPUT"
+
+[node name="SensitivityRow" type="HBoxContainer" parent="Settings/Panel/List"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/SensitivityRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "SENSITIVITY (RAW INPUT)"
+
+[node name="Sensitivity" type="HSlider" parent="Settings/Panel/List/SensitivityRow"]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+min_value = 0.1
+max_value = 4.0
+step = 0.05
+
+[node name="Value" type="Label" parent="Settings/Panel/List/SensitivityRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="MouseCamera" type="CheckButton" parent="Settings/Panel/List" unique_id=1777047047]
+layout_mode = 2
+text = "CAMERA FOLLOWS THE MOUSE"
+
+[node name="ScreenShake" type="CheckButton" parent="Settings/Panel/List" unique_id=1885126550]
+layout_mode = 2
+text = "SCREEN SHAKE"
+
+[node name="Fullscreen" type="CheckButton" parent="Settings/Panel/List" unique_id=295477355]
+layout_mode = 2
+text = "FULLSCREEN"
+
+[node name="Back" type="Button" parent="Settings/Panel/List" unique_id=605896237]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="Chapters" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+
+[node name="Panel" type="PanelContainer" parent="Chapters"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="List" type="VBoxContainer" parent="Chapters/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Chapters/Panel/List"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "THE LOST SONG"
+horizontal_alignment = 1
+
+[node name="Buttons" type="GridContainer" parent="Chapters/Panel/List"]
+layout_mode = 2
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 16
+columns = 2
+
+[node name="Chapter1" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter2" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter3" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter4" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter5" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter6" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter7" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter8" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Back" type="Button" parent="Chapters/Panel/List"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[connection signal="pressed" from="Main/List/Buttons/Resume" to="." method="_on_resume_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Restart" to="." method="_on_restart_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Story" to="." method="_on_story_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Endless" to="." method="_on_endless_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Tutorial" to="." method="_on_tutorial_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Settings" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/MainMenu" to="." method="_on_main_menu_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Quit" to="." method="_on_quit_pressed"]
+[connection signal="pressed" from="Settings/Panel/List/Back" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="Chapters/Panel/List/Back" to="." method="_on_back_pressed"]

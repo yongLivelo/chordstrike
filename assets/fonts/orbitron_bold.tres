@@ -1,0 +1,9 @@
+[gd_resource type="FontVariation" format=3 uid="uid://d3ilu11dc50q3"]
+
+[ext_resource type="FontFile" uid="uid://bh300sbh2hap4" path="res://assets/fonts/orbitron.ttf" id="1_font"]
+
+[resource]
+base_font = ExtResource("1_font")
+variation_opentype = {
+2003265652: 800
+}

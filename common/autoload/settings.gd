@@ -1,0 +1,80 @@
+extends Node
+## Saved options, best scores and story progress. Read with get_value(), write with set_value().
+
+## Everything that draws effects is in the "graphics" group and adapts in apply_graphics().
+enum graphics_level {
+	LOW,
+	MEDIUM,
+	HIGH,
+}
+
+enum difficulty_level {
+	EASY,
+	NORMAL,
+	HARD,
+}
+
+const PATH: String = "user://settings.cfg"
+const SECTION: String = "settings"
+const BEST_SCORES: Array[String] = ["best_score_easy", "best_score_normal", "best_score"]
+var defaults: Dictionary = {
+	"master_volume": 0.8,
+	"music_volume": 0.6,
+	"sfx_volume": 0.9,
+	"graphics": graphics_level.HIGH,
+	"difficulty": difficulty_level.NORMAL,
+	"key_hints": true,
+	"raw_input": false,
+	"sensitivity": 1.0,
+	"mouse_camera": false,
+	"screen_shake": true,
+	"fullscreen": false,
+	"best_score_easy": 0,
+	"best_score_normal": 0,
+	"best_score": 0,
+	"tutorial_done": false,
+	"story_chapter": 0,
+}
+
+var config: ConfigFile = ConfigFile.new()
+
+
+func _ready() -> void:
+	# Glow is what costs the most, and a graphics chip built into the processor feels it.
+	if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
+		defaults["graphics"] = graphics_level.MEDIUM
+	config.load(PATH)
+	_apply_volumes()
+	if get_value("fullscreen"):
+		_apply_fullscreen()
+
+
+func get_value(key: String) -> Variant:
+	var value: Variant = config.get_value(SECTION, key, defaults[key])
+	# The file can be edited by hand, so anything of the wrong type falls back to the default.
+	return value if typeof(value) == typeof(defaults[key]) else defaults[key]
+
+
+func set_value(key: String, value: Variant) -> void:
+	# Sliders give decimals even for whole steps.
+	config.set_value(SECTION, key, type_convert(value, typeof(defaults[key])))
+	var error: Error = config.save(PATH)
+	if error:
+		push_warning("Could not save settings: " + error_string(error))
+	# The window is only touched on request: the desktop may have made it fullscreen by itself.
+	if key == "fullscreen":
+		_apply_fullscreen()
+	elif key == "graphics":
+		get_tree().call_group("graphics", "apply_graphics")
+	else:
+		_apply_volumes()
+
+
+func _apply_volumes() -> void:
+	for bus in ["Master", "Music", "SFX"]:
+		var volume: float = get_value(bus.to_lower() + "_volume")
+		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(bus), clampf(volume, 0.0, 1.0))
+
+
+func _apply_fullscreen() -> void:
+	get_window().mode = Window.MODE_FULLSCREEN if get_value("fullscreen") else Window.MODE_WINDOWED

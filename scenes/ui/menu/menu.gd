@@ -1,0 +1,269 @@
+extends CanvasLayer
+## Title, pause and game over share this layout. The game is paused for as long as it is open.
+
+enum screen {
+	TITLE,
+	PAUSE,
+	GAME_OVER,
+}
+const Director = preload("res://scenes/story/director.gd")
+const GAME_OVER_DELAY: float = 1.3
+## On the title the gap leaves room for the ship, which is in the middle of the screen.
+const TITLE_GAP: float = 220.0
+const GAP: float = 24.0
+## Wide enough for three buttons next to each other, or only for one.
+const TITLE_WIDTH: float = 1140.0
+const BUTTON_WIDTH: float = 360.0
+const LEVEL_NAMES: Dictionary = {
+	"graphics": ["LOW", "MEDIUM", "HIGH"],
+	"difficulty": ["EASY", "NORMAL", "HARD"],
+}
+
+## Set by a restart, so the next run starts at once instead of at the title.
+static var skip_title: bool = false
+
+@onready var player: Player = get_tree().get_first_node_in_group("players") as Player
+@onready var main_node: Control = $Main
+@onready var title_node: Label = $Main/List/Title
+@onready var subtitle_node: Label = $Main/List/Subtitle
+@onready var results_node: Label = $Main/List/Results
+@onready var gap_node: Control = $Main/List/Gap
+@onready var dim_node: ColorRect = $Dim
+@onready var buttons_node: Control = $Main/List/Buttons
+@onready var resume_node: Button = $Main/List/Buttons/Resume
+@onready var restart_node: Button = $Main/List/Buttons/Restart
+@onready var story_node: Button = $Main/List/Buttons/Story
+@onready var endless_node: Button = $Main/List/Buttons/Endless
+@onready var tutorial_node: Button = $Main/List/Buttons/Tutorial
+@onready var main_menu_node: Button = $Main/List/Buttons/MainMenu
+@onready var director: Director = $"../Director"
+@onready var controls_node: Control = $Controls
+@onready var note_keys_label_node: Label = $Controls/Notes/Key
+@onready var settings_node: Control = $Settings
+@onready var settings_list_node: Control = $Settings/Panel/List
+@onready var back_node: Button = $Settings/Panel/List/Back
+@onready var sensitivity_node: Range = settings_list_node.find_child("Sensitivity")
+@onready var chapters_node: Control = $Chapters
+@onready var chapter_list_node: Control = $Chapters/Panel/List/Buttons
+
+var current: screen
+
+
+func _ready() -> void:
+	player.died.connect(_on_player_died)
+	_setup_chapters()
+	for button in find_children("*", "BaseButton"):
+		button.gui_input.connect(_on_button_gui_input.bind(button))
+		button.focus_entered.connect(Audio.play.bind("sfx/ui_move"))
+		button.pressed.connect(Audio.play.bind("sfx/ui_click"))
+	note_keys_label_node.text = " ".join(NoteKeys.get_shoot_actions().map(NoteKeys.get_key_name))
+	_setup_settings()
+	if skip_title:
+		skip_title = false
+		_close()
+		director.start()
+	else:
+		_open(screen.TITLE)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not visible and player.stats.health:
+		_open(screen.PAUSE)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("pause"):
+		return
+	if settings_node.visible or chapters_node.visible:
+		_show_main()
+	elif visible and current == screen.PAUSE:
+		_close()
+	elif not visible and player.stats.health:
+		_open(screen.PAUSE)
+
+
+func _open(which: screen) -> void:
+	current = which
+	title_node.text = ["CHORDSTRIKE", "PAUSED", "GAME OVER"][which]
+	if which == screen.TITLE and not Settings.get_value("tutorial_done"):
+		subtitle_node.text = "NEW HERE? START WITH THE TUTORIAL."
+	subtitle_node.visible = which != screen.PAUSE
+	results_node.visible = which == screen.GAME_OVER
+	gap_node.custom_minimum_size.y = TITLE_GAP if which == screen.TITLE else GAP
+	dim_node.color.a = 0.25 if which == screen.TITLE else 0.72
+	buttons_node.custom_minimum_size.x = TITLE_WIDTH if which == screen.TITLE else BUTTON_WIDTH
+	resume_node.visible = which == screen.PAUSE
+	for button in [story_node, endless_node, tutorial_node]:
+		button.visible = which == screen.TITLE
+	restart_node.visible = which != screen.TITLE
+	restart_node.text = "PLAY AGAIN" if which == screen.GAME_OVER else "RESTART"
+	main_menu_node.visible = which != screen.TITLE
+	get_tree().call_group("hud", "hide")
+	Pointer.set_aiming(false)
+	if which == screen.TITLE:
+		Audio.allowed_layers = Audio.LAYERS.size()
+	Audio.set_muffled(which != screen.TITLE)
+	get_tree().paused = true
+	show()
+	_show_main()
+
+
+func _close() -> void:
+	hide()
+	get_tree().call_group("hud", "show")
+	Pointer.set_aiming(true)
+	Audio.set_muffled(player.chord_open)
+	get_tree().paused = false
+
+
+func _show_main() -> void:
+	settings_node.hide()
+	chapters_node.hide()
+	main_node.show()
+	controls_node.visible = current != screen.GAME_OVER
+	match current:
+		screen.TITLE:
+			(story_node if Settings.get_value("tutorial_done") else tutorial_node).grab_focus()
+		screen.PAUSE:
+			resume_node.grab_focus()
+		screen.GAME_OVER:
+			restart_node.grab_focus()
+
+
+func _show_panel(panel: Control) -> void:
+	main_node.hide()
+	controls_node.hide()
+	panel.show()
+
+
+## One button per chapter. Those after the first unfinished one are locked.
+func _setup_chapters() -> void:
+	var reached: int = clampi(Settings.get_value("story_chapter"), 0, Story.CHAPTERS.size())
+	for i in Story.CHAPTERS.size():
+		var button: Button = chapter_list_node.get_child(i)
+		button.disabled = i > reached
+		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
+		button.text = "%d   %s" % [i + 1, "?" if button.disabled else Story.CHAPTERS[i].title]
+		button.pressed.connect(_start.bind(Director.mode.STORY, i))
+
+
+func _start(which: Director.mode, chapter: int = 0) -> void:
+	Director.current_mode = which
+	Director.chapter = chapter
+	_on_restart_pressed()
+
+
+## Every slider and switch is named after the setting it changes.
+func _setup_settings() -> void:
+	for control in settings_list_node.find_children("*", "Range") + settings_list_node.find_children("*", "CheckButton"):
+		var key: String = String(control.name).to_snake_case()
+		if control is Range:
+			control.value = Settings.get_value(key)
+			_show_value(control, key)
+			control.value_changed.connect(func(value: float) -> void:
+				Settings.set_value(key, value)
+				_show_value(control, key)
+				Audio.play("sfx/ui_move"))
+		else:
+			control.button_pressed = Settings.get_value(key)
+			control.toggled.connect(func(pressed: bool) -> void:
+				Settings.set_value(key, pressed)
+				_update_sensitivity())
+	_update_sensitivity()
+
+
+## Every slider has a label next to it.
+func _show_value(slider: Range, key: String) -> void:
+	var text: String = "%d%%" % roundi(slider.value * 100.0)
+	if key in LEVEL_NAMES:
+		text = LEVEL_NAMES[key][int(slider.value)]
+	elif key == "sensitivity":
+		text = "%.2f" % slider.value
+	(slider.get_parent().get_node("Value") as Label).text = text
+
+
+## The desktop's own cursor has its own speed, so the slider only counts for raw input.
+func _update_sensitivity() -> void:
+	var raw: bool = Settings.get_value("raw_input")
+	sensitivity_node.editable = raw
+	sensitivity_node.focus_mode = Control.FOCUS_ALL if raw else Control.FOCUS_NONE
+	(sensitivity_node.get_parent() as Control).modulate.a = 1.0 if raw else 0.35
+
+
+## The mouse moves the same highlight as the keyboard, but only by really moving: a menu that opens
+## under a resting mouse keeps its own choice.
+func _on_button_gui_input(event: InputEvent, button: BaseButton) -> void:
+	if event is InputEventMouseMotion and event.relative:
+		button.grab_focus()
+
+
+func _get_best_key() -> String:
+	return Settings.BEST_SCORES[director.generator.DIFFICULTIES.find(director.generator.difficulty)]
+
+
+## Whether this run is a new record. Leaving through the menu counts too.
+func _save_best() -> bool:
+	var is_best: bool = director.generator.is_endless and player.stats.score > Settings.get_value(_get_best_key())
+	if is_best:
+		Settings.set_value(_get_best_key(), player.stats.score)
+	return is_best
+
+
+func _on_player_died() -> void:
+	await get_tree().create_timer(GAME_OVER_DELAY, true, false, true).timeout
+	var stats: PlayerStats = player.stats
+	var lines: PackedStringArray = []
+	if Director.current_mode == Director.mode.STORY:
+		subtitle_node.text = Story.CHAPTERS[Director.chapter].title
+	else:
+		subtitle_node.text = "SCORE  %d" % stats.score
+		lines.append("NEW BEST!" if _save_best() else "BEST  %d" % Settings.get_value(_get_best_key()))
+	var seconds: int = int(stats.time_survived)
+	lines.append("TIME  %d:%02d" % [seconds / 60, seconds % 60])
+	lines.append("MAX COMBO  %d" % stats.max_combo)
+	lines.append("ACCURACY  %d%%" % roundi(stats.get_accuracy() * 100.0))
+	results_node.text = "\n".join(lines)
+	_open(screen.GAME_OVER)
+
+
+func _on_resume_pressed() -> void:
+	_close()
+
+
+func _on_story_pressed() -> void:
+	_show_panel(chapters_node)
+	var reached: int = clampi(Settings.get_value("story_chapter"), 0, Story.CHAPTERS.size() - 1)
+	(chapter_list_node.get_child(reached) as Button).grab_focus()
+
+
+func _on_endless_pressed() -> void:
+	_start(Director.mode.ENDLESS)
+
+
+func _on_tutorial_pressed() -> void:
+	_start(Director.mode.TUTORIAL)
+
+
+func _on_restart_pressed() -> void:
+	skip_title = true
+	_on_main_menu_pressed()
+
+
+func _on_main_menu_pressed() -> void:
+	_save_best()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _on_settings_pressed() -> void:
+	_show_panel(settings_node)
+	back_node.grab_focus()
+
+
+func _on_back_pressed() -> void:
+	_show_main()
+
+
+func _on_quit_pressed() -> void:
+	_save_best()
+	get_tree().quit()

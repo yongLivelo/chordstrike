@@ -1,101 +1,247 @@
 extends CharacterBody2D
+class_name Player
 
-@onready var note_shot_scene: PackedScene = load("res://scenes/skills/note_shot/NoteShot.tscn")
+signal died
+signal note_played(note: Note)
+signal chord_change(notes: Array[Note], is_open: bool)
+signal chord_played(chord_name: String)
+
+const NOTE_SHOT_SCENE: PackedScene = preload("res://scenes/skills/note_shot/NoteShot.tscn")
+const CHORD_ATTACK_SCENE: PackedScene = preload("res://scenes/skills/chord_attack/ChordAttack.tscn")
+const ACCELERATION: float = 7000.0
+const TURN_SPEED: float = 22.0
+const MUZZLE_DISTANCE: float = 90.0
+## Shooting brakes the ship to this share of its speed.
+const SHOT_BRAKE: float = 0.35
+const CHORD_TIME_SCALE: float = 0.22
+## Real seconds a full meter lasts while choosing a chord.
+const CHORD_SECONDS: float = 6.0
+const DAMAGE_PUSH_RADIUS: float = 420.0
+
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var cooldown_node: Timer = $Cooldown
 @onready var invincibility_node: Timer = $Invincibility
 @onready var animation_player_node: AnimationPlayer = $AnimationPlayer
-@onready var marker_node: Marker2D = $Marker2D
-@onready var audio_stream_player_node: AudioStreamPlayer2D = $AudioStreamPlayer2D
+@onready var ship_node: Node2D = $Ship
+@onready var light_node: PointLight2D = $PointLight2D
+@onready var trail_node: GPUParticles2D = $Trail
+@onready var camera_node: Camera2D = $Camera2D
 @export var stats: PlayerStats
-var cooldown: bool = false
-var invincibility: bool = false
-var target: Vector2 = global_position
-var looking: Tween
+
+var is_moving: bool = false
+var queued_note: Note
+var chord_open: bool = false
+var chord_introduced: bool = false
+## In the tutorial hits throw enemies back but cost nothing.
+var unbreakable: bool = false
+var chord_notes: Array[Note] = []
 
 
 func _ready() -> void:
 	if stats:
 		stats = stats.duplicate()
 		stats.reset()
+	stats.combo_change.connect(Audio.set_intensity)
+	stats.chord_charge_change.connect(_on_chord_charge_change)
+	Audio.set_intensity(0)
+	# The last run may have ended in slow motion.
+	Engine.time_scale = 1.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-		nav_agent_node.target_position = get_global_mouse_position()
-		if looking:
-			looking.stop()
-		_lerp_look_at()
+	if event.is_action("move"):
+		# Asking for the action covers both mouse buttons: letting go of one doesn't stop the other.
+		is_moving = Input.is_action_pressed("move")
+		if event.is_pressed():
+			# Set here too, so that even a click shorter than one physics frame counts.
+			nav_agent_node.target_position = Pointer.get_world_position()
+			get_tree().call_group("arena", "ripple", Pointer.get_world_position(), Color.WHITE, 0.3)
+
+	if event.is_action_pressed("chord"):
+		if chord_open:
+			_close_chord()
+		else:
+			_open_chord()
 
 	for note in Note.all_natural_tones():
 		if event.is_action_pressed("shoot-" + note.get_note_tone()):
 			if Input.is_action_pressed("shift"):
 				note.turn_accidental()
-			looking = _lerp_look_at()
-			nav_agent_node.target_position = global_position
-			await looking.finished
-			_shoot_note_shot(note)
+			if chord_open:
+				_add_chord_note(note)
+			else:
+				# Pressed during the cooldown, a note waits for it to end instead of getting lost.
+				queued_note = note
+				_shoot_queued_note()
 
 
-func _lerp_look_at() -> Tween:
-	var desired_angle = global_position.direction_to(get_global_mouse_position()).angle()
-	var tween: Tween = create_tween()
-	tween.tween_method(
-		func(t: float) -> void:
-			rotation = lerp_angle(rotation, desired_angle, t),
-		0.0,
-		1.0,
-		0.15,
-	)
-	return tween
+func _process(delta: float) -> void:
+	var aim: float = global_position.angle_to_point(Pointer.get_world_position())
+	ship_node.rotation = lerp_angle(ship_node.rotation, aim, 1.0 - exp(-TURN_SPEED * delta))
+	stats.time_survived += delta
+	if chord_open:
+		var real_delta: float = delta / Engine.time_scale
+		stats.chord_charge -= real_delta / CHORD_SECONDS
+		if stats.chord_charge == 0.0:
+			_close_chord()
 
 
-func _shoot_note_shot(note: Note) -> void:
-	if cooldown:
+func _physics_process(delta: float) -> void:
+	# The button may have been released while the game was paused.
+	is_moving = is_moving and Input.is_action_pressed("move")
+	if is_moving:
+		nav_agent_node.target_position = Pointer.get_world_position()
+
+	var desired: Vector2 = Vector2.ZERO
+	if not nav_agent_node.is_navigation_finished():
+		# Easing into the destination stops the ship from overshooting and jittering on the spot.
+		var speed: float = minf(stats.base_speed, nav_agent_node.distance_to_target() * 10.0)
+		desired = global_position.direction_to(nav_agent_node.get_next_path_position()) * speed
+	velocity = velocity.move_toward(desired, ACCELERATION * delta)
+	move_and_slide()
+	global_position = global_position.clamp(-Arena.HALF_SIZE, Arena.HALF_SIZE)
+	trail_node.amount_ratio = clampf(velocity.length() / stats.base_speed, 0.0, 1.0)
+
+
+func _shoot_queued_note() -> void:
+	if not queued_note or not cooldown_node.is_stopped():
 		return
-	modulate = note.get_color()
-	cooldown = true
+	var note: Note = queued_note
+	queued_note = null
 	cooldown_node.start()
-	play_dynamic_audio("res://assets/audio/notes/" + note.get_note_tone() + ".wav")
-	var note_shot_instance: Node = note_shot_scene.instantiate()
-	note_shot_instance.global_position = marker_node.global_position
-	note_shot_instance.direction = global_position.direction_to(marker_node.global_position)
+	_play_note(note)
+
+	# Going through the angle gives a usable direction even with the mouse exactly on the ship.
+	var direction: Vector2 = Vector2.from_angle(global_position.angle_to_point(Pointer.get_world_position()))
+	var note_shot_instance: Area2D = NOTE_SHOT_SCENE.instantiate()
+	note_shot_instance.position = global_position + direction * MUZZLE_DISTANCE
+	note_shot_instance.direction = direction
 	note_shot_instance.note = note
 	get_tree().current_scene.add_child(note_shot_instance)
+	stats.notes_played += 1
+
+	velocity *= SHOT_BRAKE
+	ship_node.rotation = direction.angle()
+	ship_node.recoil = 1.0
+	camera_node.shake(0.08)
 
 
-func play_dynamic_audio(file_path: String) -> void:
-	var audio_stream: AudioStream = load(file_path) as AudioStream
-	if audio_stream:
-		audio_stream_player_node.stream = audio_stream
-		audio_stream_player_node.play()
+func _play_note(note: Note) -> void:
+	Audio.play("notes/" + note.get_note_tone())
+	_set_color(note.get_color())
+	note_played.emit(note)
+
+
+func _set_color(color: Color) -> void:
+	ship_node.color = color
+	light_node.color = Color.WHITE.lerp(color, 0.35)
+	trail_node.modulate = color
+
+
+func _open_chord() -> void:
+	if stats.chord_charge < 1.0:
+		Audio.play("sfx/ui_move", 0.6)
+		return
+	chord_open = true
+	queued_note = null
+	Engine.time_scale = CHORD_TIME_SCALE
+	Audio.set_muffled(true)
+	Audio.play("sfx/chord_open")
+	chord_change.emit(chord_notes, true)
+
+
+## Whatever is left in the meter is kept, but it has to be full again to open the next chord.
+func _close_chord() -> void:
+	chord_open = false
+	chord_notes = []
+	Engine.time_scale = 1.0
+	Audio.set_muffled(false)
+	chord_change.emit(chord_notes, false)
+
+
+func _add_chord_note(note: Note) -> void:
+	for other in chord_notes:
+		if other.get_pitch_class() == note.get_pitch_class():
+			return
+	chord_notes.append(note)
+	_play_note(note)
+	chord_change.emit(chord_notes, true)
+	if chord_notes.size() == Chord.SIZE:
+		_strike_chord()
+
+
+func _strike_chord() -> void:
+	var chord_name: String = Chord.get_chord_name(chord_notes)
+	if chord_name:
+		var chord_attack_instance: Node2D = CHORD_ATTACK_SCENE.instantiate()
+		chord_attack_instance.position = global_position
+		chord_attack_instance.notes = chord_notes
+		get_tree().current_scene.add_child(chord_attack_instance)
+		camera_node.shake(0.7)
 	else:
-		print("Failed to load audio file at: ", file_path)
+		Audio.play("sfx/chord_fail")
+	chord_played.emit(chord_name)
+	stats.chord_charge = 0.0
+	_close_chord()
 
 
-func _physics_process(_delta: float) -> void:
-	var next_path_position: Vector2 = nav_agent_node.get_next_path_position()
-	if nav_agent_node.is_navigation_finished():
-		velocity = Vector2.ZERO
+func take_damage(amount: int = 1) -> void:
+	if not invincibility_node.is_stopped() or stats.health == 0:
+		return
+	if not unbreakable:
+		stats.health -= amount
+	invincibility_node.start()
+	animation_player_node.play("player_damage")
+	camera_node.shake(0.65)
+	get_tree().call_group("arena", "ripple", global_position, Color.RED, 1.2)
+	# Room to breathe: everything close is thrown back.
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		var distance: float = global_position.distance_to(enemy.global_position)
+		if distance < DAMAGE_PUSH_RADIUS:
+			enemy.push(global_position.direction_to(enemy.global_position) * 1500.0)
+	if stats.health == 0:
+		_die()
 	else:
-		velocity = global_position.direction_to(next_path_position) * stats.base_speed
+		Audio.play("sfx/damage")
+		_slow_down(0.05, 0.08)
 
-	move_and_slide()
+
+## A short freeze that gives an impact its weight. Lasts for real seconds.
+func _slow_down(time_scale: float, seconds: float) -> void:
+	Engine.time_scale = time_scale
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	Engine.time_scale = CHORD_TIME_SCALE if chord_open else 1.0
+
+
+func _die() -> void:
+	if chord_open:
+		_close_chord()
+	Audio.play("sfx/player_death")
+	Audio.set_intensity(0)
+	get_tree().call_group("arena", "burst", global_position, ship_node.color, 3.0)
+	camera_node.shake(1.0)
+	velocity = Vector2.ZERO
+	ship_node.hide()
+	trail_node.emitting = false
+	set_process(false)
+	set_physics_process(false)
+	set_process_unhandled_input(false)
+	_slow_down(0.25, 0.7)
+	died.emit()
 
 
 func _on_cooldown_timeout() -> void:
-	cooldown = false
-
-
-func take_damage() -> void:
-	if invincibility:
-		return
-	stats.health -= 1
-	invincibility_node.start()
-	invincibility = true
-	animation_player_node.play("player_damage")
+	_shoot_queued_note()
 
 
 func _on_invincibility_timeout() -> void:
-	invincibility = false
-	animation_player_node.stop()
+	animation_player_node.play("RESET")
+
+
+func _on_chord_charge_change(charge: float) -> void:
+	if charge == 1.0 and ship_node.charge < 1.0:
+		Audio.play("sfx/chord_ready")
+		if not chord_introduced:
+			chord_introduced = true
+			get_tree().call_group("hud", "show_banner", "CHORD READY", "Press %s, then play three notes" % NoteKeys.get_key_name("chord").capitalize())
+	ship_node.charge = charge

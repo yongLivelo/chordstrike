@@ -1,0 +1,35 @@
+[gd_scene format=3 uid="uid://belb1mfelidvv"]
+
+[ext_resource type="Script" uid="uid://brplkpx38e7ed" path="res://scenes/enemies/enemy_tremolo/enemy_tremolo.gd" id="1_enemy"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 36.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_attack"]
+radius = 42.0
+
+[node name="EnemyTremolo" type="CharacterBody2D" unique_id=663217842 groups=["enemies"]]
+collision_layer = 4
+collision_mask = 7
+motion_mode = 1
+script = ExtResource("1_enemy")
+speed = 235
+base_points = 200
+kill_sound = "kill_tremolo"
+display_name = "TREMOLO"
+hint = "Repeat its note three times, fast"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1392356338]
+shape = SubResource("CircleShape2D_body")
+
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1101894504]
+
+[node name="AttackRange" type="Area2D" parent="." unique_id=294682995]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackRange" unique_id=1992533293]
+shape = SubResource("CircleShape2D_attack")
+
+[connection signal="body_entered" from="AttackRange" to="." method="_on_attack_range_body_entered"]
+[connection signal="body_exited" from="AttackRange" to="." method="_on_attack_range_body_exited"]

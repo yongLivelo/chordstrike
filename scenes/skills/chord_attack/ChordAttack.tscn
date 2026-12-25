@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://b3c3vypw3y2lp"]
+
+[ext_resource type="Script" uid="uid://bkkk7wuixkaef" path="res://scenes/skills/chord_attack/chord_attack.gd" id="1_chord"]
+[ext_resource type="Material" path="res://scenes/world/additive.tres" id="2_add"]
+[ext_resource type="Texture2D" uid="uid://lb0hr3lw55xf" path="res://scenes/world/light.tres" id="3_light"]
+
+[node name="ChordAttack" type="Node2D" unique_id=739948306]
+material = ExtResource("2_add")
+script = ExtResource("1_chord")
+
+[node name="PointLight2D" type="PointLight2D" parent="." unique_id=1564121724]
+texture = ExtResource("3_light")
+texture_scale = 6.0

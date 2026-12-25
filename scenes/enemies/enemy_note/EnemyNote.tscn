@@ -1,50 +1,33 @@
 [gd_scene format=3 uid="uid://v4itw8l1d36"]
 
-[ext_resource type="Script" uid="uid://cgcd8ejyxxglb" path="res://scenes/enemies/enemy_note/enemy_note.gd" id="1_ijb3o"]
-[ext_resource type="Texture2D" uid="uid://dbwbhw5ttf838" path="res://scenes/enemies/enemy_note/enemy_note.png" id="2_jofem"]
-[ext_resource type="FontFile" uid="uid://bh300sbh2hap4" path="res://assets/fonts/orbitron.ttf" id="3_jofem"]
+[ext_resource type="Script" uid="uid://cgcd8ejyxxglb" path="res://scenes/enemies/enemy_note/enemy_note.gd" id="1_enemy"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_tx730"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 36.0
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_62c54"]
-radius = 40.0
+[sub_resource type="CircleShape2D" id="CircleShape2D_attack"]
+radius = 42.0
 
-[node name="EnemyNote" type="CharacterBody2D" unique_id=1076253940 groups=["enemies"]]
+[node name="EnemyNote" type="CharacterBody2D" unique_id=1610048666 groups=["enemies"]]
 collision_layer = 4
 collision_mask = 7
 motion_mode = 1
-script = ExtResource("1_ijb3o")
-speed = 400
-metadata/_edit_horizontal_guides_ = [-192.0, -176.0]
+script = ExtResource("1_enemy")
+speed = 260
+display_name = "NOTE"
+hint = "Play the letter it carries"
 
-[node name="Sprite2D" type="Sprite2D" parent="." unique_id=432183470]
-position = Vector2(2.842171e-14, 2.3841858e-07)
-scale = Vector2(0.14452998, 0.14092079)
-texture = ExtResource("2_jofem")
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=886528015]
+shape = SubResource("CircleShape2D_body")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=637591614]
-shape = SubResource("CircleShape2D_tx730")
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=696789342]
 
-[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1538268103]
-
-[node name="Label" type="Label" parent="." unique_id=161640226]
-offset_left = -40.891827
-offset_top = -34.797546
-offset_right = 42.108173
-offset_bottom = 29.202454
-scale = Vector2(0.9852771, 1.090539)
-theme_override_fonts/font = ExtResource("3_jofem")
-text = "A"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="AttackRange" type="Area2D" parent="." unique_id=1089873236]
+[node name="AttackRange" type="Area2D" parent="." unique_id=2052287678]
 collision_layer = 0
 collision_mask = 2
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackRange" unique_id=928699]
-shape = SubResource("CircleShape2D_62c54")
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackRange" unique_id=2029120984]
+shape = SubResource("CircleShape2D_attack")
 
 [connection signal="body_entered" from="AttackRange" to="." method="_on_attack_range_body_entered"]
 [connection signal="body_exited" from="AttackRange" to="." method="_on_attack_range_body_exited"]

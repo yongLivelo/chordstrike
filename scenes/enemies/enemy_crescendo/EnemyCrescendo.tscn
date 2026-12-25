@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://5vd7wt3oaldi"]
+
+[ext_resource type="Script" uid="uid://b3y2x7o0u82g5" path="res://scenes/enemies/enemy_crescendo/enemy_crescendo.gd" id="1_enemy"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+resource_local_to_scene = true
+radius = 30.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_attack"]
+resource_local_to_scene = true
+radius = 36.0
+
+[node name="EnemyCrescendo" type="CharacterBody2D" unique_id=30038639 groups=["enemies"]]
+collision_layer = 4
+collision_mask = 7
+motion_mode = 1
+script = ExtResource("1_enemy")
+speed = 190
+base_points = 200
+kill_sound = "kill_crescendo"
+display_name = "CRESCENDO"
+hint = "It grows louder: kill it early"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=2135905666]
+shape = SubResource("CircleShape2D_body")
+
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1639587346]
+
+[node name="AttackRange" type="Area2D" parent="." unique_id=1303041481]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackRange" unique_id=282711734]
+shape = SubResource("CircleShape2D_attack")
+
+[connection signal="body_entered" from="AttackRange" to="." method="_on_attack_range_body_entered"]
+[connection signal="body_exited" from="AttackRange" to="." method="_on_attack_range_body_exited"]
