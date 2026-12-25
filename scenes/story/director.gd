@@ -173,7 +173,7 @@ func _play_tutorial() -> void:
 	var shift: String = NoteKeys.get_key_name("shift").capitalize()
 	await _fight("SHARPS", "Notes with a # lie between the others. Hold %s and press the key." % shift, "note", [[T.CS], [T.FS], [T.GS]])
 	await _fight("TREMOLO", "It shakes, so play its note three times, quickly. It recovers if you pause.", "tremolo", [Note.NOTE_NATURAL_TONES])
-	await _fight("TRIAD", "Three notes in one. Play them in any order.", "triad", [Note.NOTE_NATURAL_TONES])
+	await _fight("TRIAD", "Three notes in one. The name above says which chord it is. Play the notes in any order.", "triad", [Note.NOTE_NATURAL_TONES])
 	await _teach_chord()
 	await _fight("REST", "Notes can't touch it. Stay close and play nothing until it fades.", "rest", [[T.C]])
 	await _fight("CRESCENDO", "It gets bigger, faster and tougher the longer it lives. Hit it early.", "crescendo", [Note.NOTE_NATURAL_TONES])

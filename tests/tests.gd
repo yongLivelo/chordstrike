@@ -12,7 +12,7 @@ var player: Player
 
 
 func _ready() -> void:
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_chord_warning"]:
 		await _load_level()
 		await call(test)
 		print(test.trim_prefix("_"))
@@ -236,7 +236,7 @@ func _test_timeline() -> void:
 		_check(enemy.notes[0].tone_played in [Note.tone.C, Note.tone.D, Note.tone.E], "a run starts with C, D and E only")
 	for i in generator.TIMELINE.size():
 		generator._physics_process(1000.0)
-	while generator.waiting:
+	while generator.waiting or generator.next_triad:
 		generator._generate_enemy()
 	var all: Array = generator.tones.duplicate()
 	all.sort()
@@ -333,3 +333,20 @@ func _test_best_score() -> void:
 	Settings.config.clear()
 	Settings.config.parse(kept)
 	Settings.config.save(Settings.PATH)
+
+
+func _test_chord_warning() -> void:
+	var T: Dictionary = Note.tone
+	var generator: Path2D = player.get_node("Path2D")
+	generator.kinds = {"triad": 1.0}
+	generator.tones = [T.C, T.E, T.G]
+	generator._generate_enemy()
+	_check(generator._count_enemies() == 0, "a new chord is named before its triad comes")
+	generator._physics_process(0.0)
+	_check(generator.enemy_generator_timer_node.time_left > generator.SHORTEST_WAIT, "an empty field doesn't cut the warning short")
+	generator._generate_enemy()
+	var enemy: EnemyNote = get_tree().get_first_node_in_group("enemies")
+	_check(enemy.chord_name == "C MAJOR" and enemy.notes.size() == 3, "then exactly that chord comes")
+	generator._generate_enemy()
+	_check(generator._count_enemies() == 2, "a chord that is known comes at once")
+	generator.stop()

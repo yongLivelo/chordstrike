@@ -3,13 +3,17 @@ extends EnemyNote
 
 const HEAD_RADIUS: float = 29.0
 const DISTANCE: float = 47.0
+const NAME_HEIGHT: float = 108.0
 
 ## Direction of each remaining note from the centre, in the same order as `notes`.
 var corners: Array[float] = [0.0, TAU / 3.0, TAU * 2.0 / 3.0]
+var chord_name: String
 
 
 func _pick_notes() -> Array[Note]:
-	return Chord.random_triad(tones)
+	var triad: Array[Note] = Chord.random_triad(tones)
+	chord_name = Chord.get_chord_name(triad).to_upper()
+	return triad
 
 
 func _remove_note(index: int) -> void:
@@ -30,3 +34,4 @@ func _draw() -> void:
 			draw_polyline_colors(points, colors, LINE_WIDTH, true)
 	for i in notes.size():
 		_draw_head(_get_corner(i), HEAD_RADIUS, notes[i])
+	_draw_text(Vector2(0, -NAME_HEIGHT), chord_name, 22, Color.WHITE)

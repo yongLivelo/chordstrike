@@ -37,6 +37,8 @@ const MAX_SPEED_UP: float = 1.8
 ## The field always holds at least one enemy, and in endless mode one more every so many seconds.
 const SECONDS_PER_EXTRA_ENEMY: float = 80.0
 const SHORTEST_WAIT: float = 0.5
+## A chord that is new in this run is named this long before its triad comes.
+const CHORD_WARNING: float = 2.5
 
 @onready var path_follow_node: PathFollow2D = $PathFollow2D
 @onready var marker_node: Marker2D = $PathFollow2D/Marker2D
@@ -56,6 +58,9 @@ var kinds: Dictionary = {}
 var tones: Array = []
 ## Steps still waiting for the enemy that introduces them.
 var waiting: Array[Dictionary] = []
+var known_chords: Array[String] = []
+## The triad that has been named and comes next.
+var next_triad: Array[Note] = []
 var random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -86,7 +91,7 @@ func _physics_process(delta: float) -> void:
 			waiting.append(TIMELINE[next_step])
 			next_step += 1
 	# Whoever clears the field quickly is not left waiting in front of an empty screen.
-	if _count_enemies() <= int(elapsed / SECONDS_PER_EXTRA_ENEMY) and enemy_generator_timer_node.time_left > SHORTEST_WAIT:
+	if next_triad.is_empty() and _count_enemies() <= int(elapsed / SECONDS_PER_EXTRA_ENEMY) and enemy_generator_timer_node.time_left > SHORTEST_WAIT:
 		enemy_generator_timer_node.start(SHORTEST_WAIT)
 
 
@@ -103,14 +108,25 @@ func _count_enemies() -> int:
 
 
 func _generate_enemy() -> void:
+	if next_triad:
+		_spawn_triad(next_triad)
+		next_triad = []
+		return
 	if waiting.is_empty():
-		spawn(_pick_kind(), tones)
+		var picked: String = _pick_kind()
+		if picked == "triad":
+			_send_triad()
+		else:
+			spawn(picked, tones)
 		return
 	var step: Dictionary = waiting.pop_front()
 	var kind: String = step.get("kind", "note")
 	tones = tones + step.get("tones", [])
 	if step.has("kind"):
 		kinds[kind] = step.weight
+	if kind == "triad":
+		_send_triad()
+		return
 	# A step with new notes starts with one of those.
 	var enemy: EnemyNote = spawn(kind, step.get("tones", tones))
 	if step.has("kind"):
@@ -121,6 +137,28 @@ func _generate_enemy() -> void:
 		var new_notes: Array[Note] = Note.from_tones(step.tones)
 		var names: Array = new_notes.map(func(note: Note) -> String: return note.get_display_name())
 		get_tree().call_group("hud", "show_banner", "  ".join(names), "Play them with  " + "  ".join(new_notes.map(NoteKeys.get_note_key)))
+
+
+## A chord the player hasn't met yet is named and heard first.
+func _send_triad() -> void:
+	var triad: Array[Note] = Chord.random_triad(tones)
+	var chord_name: String = Chord.get_chord_name(triad)
+	if chord_name in known_chords:
+		_spawn_triad(triad)
+		return
+	known_chords.append(chord_name)
+	next_triad = triad
+	enemy_generator_timer_node.start(CHORD_WARNING)
+	for note in triad:
+		Audio.play("notes/" + note.get_note_tone(), 1.0, -8.0)
+	var names: Array = triad.map(func(note: Note) -> String: return note.get_display_name())
+	var shift: String = NoteKeys.get_key_name("shift").capitalize() + "+"
+	var keys: Array = triad.map(func(note: Note) -> String: return ("" if note.is_natural() else shift) + NoteKeys.get_note_key(note))
+	get_tree().call_group("hud", "show_banner", chord_name.to_upper(), "Three notes in one:  %s   Keys:  %s" % ["  ".join(names), "  ".join(keys)])
+
+
+func _spawn_triad(triad: Array[Note]) -> void:
+	spawn("triad", triad.map(func(note: Note) -> int: return note.tone_played))
 
 
 ## Without a place, it comes from just outside the screen.

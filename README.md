@@ -33,7 +33,7 @@ takes those three notes away from every enemy around you.
 | --- | --- |
 | Note | Play the letter it carries |
 | Tremolo | Play its note three times, quickly: it recovers when you pause |
-| Triad | Play its three notes in any order, or strike its chord |
+| Triad | Play its three notes in any order, or strike its chord. New chords are named before they come |
 | Rest | Stop playing until it fades |
 | Crescendo | Kill it early: it grows bigger, faster and tougher |
 
