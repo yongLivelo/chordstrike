@@ -37,12 +37,17 @@ static func can_continue(notes: Array[Note], next: Note) -> bool:
 	return false
 
 
-## A major or minor triad made only of these tones, which have to contain one.
-static func random_triad(tones: Array) -> Array[Note]:
+## Every major and minor triad made only of these tones.
+static func get_triads(tones: Array) -> Array:
 	var triads: Array = []
 	for root in 12:
 		for quality in ["major", "minor"]:
 			var triad: Array = [root, (root + TRIADS[quality][0]) % 12, (root + TRIADS[quality][1]) % 12]
 			if triad.all(func(tone: int) -> bool: return tone in tones):
 				triads.append(triad)
-	return Note.from_tones(triads.pick_random())
+	return triads
+
+
+## The tones have to contain a triad.
+static func random_triad(tones: Array) -> Array[Note]:
+	return Note.from_tones(get_triads(tones).pick_random())

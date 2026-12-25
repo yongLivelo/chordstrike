@@ -6,13 +6,12 @@ signal note_played(note: Note)
 signal chord_change(notes: Array[Note], is_open: bool)
 signal chord_played(chord_name: String)
 
+const Target = preload("res://scenes/player/target.gd")
 const NOTE_SHOT_SCENE: PackedScene = preload("res://scenes/skills/note_shot/NoteShot.tscn")
 const CHORD_ATTACK_SCENE: PackedScene = preload("res://scenes/skills/chord_attack/ChordAttack.tscn")
 const ACCELERATION: float = 7000.0
 const TURN_SPEED: float = 22.0
 const MUZZLE_DISTANCE: float = 90.0
-## Shooting brakes the ship to this share of its speed.
-const SHOT_BRAKE: float = 0.35
 const CHORD_TIME_SCALE: float = 0.22
 ## Real seconds a full meter lasts while choosing a chord.
 const CHORD_SECONDS: float = 6.0
@@ -26,10 +25,14 @@ const DAMAGE_PUSH_RADIUS: float = 420.0
 @onready var light_node: PointLight2D = $PointLight2D
 @onready var trail_node: GPUParticles2D = $Trail
 @onready var camera_node: Camera2D = $Camera2D
+@onready var target_node: Target = $Target
 @export var stats: PlayerStats
 
 var is_moving: bool = false
 var queued_note: Note
+## What was marked when its key was pressed, and whether that was too early for a wrong note to count.
+var queued_target: EnemyNote
+var queued_early: bool = false
 var chord_open: bool = false
 var chord_introduced: bool = false
 ## In the tutorial hits throw enemies back but cost nothing.
@@ -72,12 +75,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				# Pressed during the cooldown, a note waits for it to end instead of getting lost.
 				queued_note = note
+				queued_target = target_node.enemy
+				queued_early = target_node.closed < 1.0
+				target_node.aimed_from = Pointer.get_screen_position()
+				# A place that was only clicked is forgotten. A held button moves the ship on after the stop.
+				nav_agent_node.target_position = global_position
 				_shoot_queued_note()
 
 
 func _process(delta: float) -> void:
-	var aim: float = global_position.angle_to_point(Pointer.get_world_position())
-	ship_node.rotation = lerp_angle(ship_node.rotation, aim, 1.0 - exp(-TURN_SPEED * delta))
+	ship_node.rotation = lerp_angle(ship_node.rotation, _get_aim(target_node.enemy), 1.0 - exp(-TURN_SPEED * delta))
 	stats.time_survived += delta
 	if chord_open:
 		var real_delta: float = delta / Engine.time_scale
@@ -93,7 +100,8 @@ func _physics_process(delta: float) -> void:
 		nav_agent_node.target_position = Pointer.get_world_position()
 
 	var desired: Vector2 = Vector2.ZERO
-	if not nav_agent_node.is_navigation_finished():
+	# A shot holds the ship in place until the next one is possible.
+	if cooldown_node.is_stopped() and not nav_agent_node.is_navigation_finished():
 		# Easing into the destination stops the ship from overshooting and jittering on the spot.
 		var speed: float = minf(stats.base_speed, nav_agent_node.distance_to_target() * 10.0)
 		desired = global_position.direction_to(nav_agent_node.get_next_path_position()) * speed
@@ -111,19 +119,29 @@ func _shoot_queued_note() -> void:
 	cooldown_node.start()
 	_play_note(note)
 
+	# If the enemy it was meant for has died since, it goes to the one marked now, as a note that was played early.
+	var is_gone: bool = not is_instance_valid(queued_target)
+	var enemy: EnemyNote = target_node.enemy if is_gone else queued_target
 	# Going through the angle gives a usable direction even with the mouse exactly on the ship.
-	var direction: Vector2 = Vector2.from_angle(global_position.angle_to_point(Pointer.get_world_position()))
+	var direction: Vector2 = Vector2.from_angle(_get_aim(enemy))
 	var note_shot_instance: Area2D = NOTE_SHOT_SCENE.instantiate()
 	note_shot_instance.position = global_position + direction * MUZZLE_DISTANCE
 	note_shot_instance.direction = direction
 	note_shot_instance.note = note
+	note_shot_instance.target = enemy
+	note_shot_instance.is_early = is_gone or queued_early
 	get_tree().current_scene.add_child(note_shot_instance)
 	stats.notes_played += 1
 
-	velocity *= SHOT_BRAKE
+	velocity = Vector2.ZERO
 	ship_node.rotation = direction.angle()
 	ship_node.recoil = 1.0
 	camera_node.shake(0.08)
+
+
+## To the enemy, or to the cursor when there is none.
+func _get_aim(enemy: EnemyNote) -> float:
+	return global_position.angle_to_point(enemy.global_position if enemy else Pointer.get_world_position())
 
 
 func _play_note(note: Note) -> void:

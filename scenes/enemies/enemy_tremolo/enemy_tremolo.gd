@@ -26,6 +26,7 @@ func _process(delta: float) -> void:
 	if since_hit > RECOVER_SECONDS and notes.size() < REPEATS:
 		since_hit = 0.0
 		notes.append(notes[0])
+		is_half_done = notes.size() < REPEATS
 
 
 func _get_walk_velocity(direction: Vector2) -> Vector2:

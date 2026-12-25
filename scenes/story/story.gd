@@ -15,8 +15,8 @@ const SONG: Array = [
 ## goal: what the progress counts, up to `amount`.
 ##     kills (only of the kind in `target`, if given), combo, chords, seconds, or phrases of the last enemy.
 ## phrase: the part of the song heard at the end.
-## kinds: weight of each enemy. tones: the notes they carry. new: the step that is introduced, see enemy_generator.gd.
-## wait: seconds between enemies, before the difficulty. crowd: how many at once.
+## kinds: weight of each enemy. tones: the notes they carry. new: the steps that are practised first, see enemy_generator.gd.
+## wait: seconds between groups of enemies, before the difficulty. crowd: how many at once.
 ## layers: how much of the music is back. darkness: brightness of what lies outside the ship's light.
 const CHAPTERS: Array[Dictionary] = [
 	{
@@ -28,7 +28,7 @@ const CHAPTERS: Array[Dictionary] = [
 		],
 		"task": "BRING HOME LOST NOTES",
 		"goal": "kills", "amount": 8,
-		"kinds": {"note": 1.0}, "tones": [], "new": {"tones": [T.C, T.D, T.E]},
+		"kinds": {"note": 1.0}, "tones": [], "new": [{"tones": [T.C, T.D, T.E]}],
 		"wait": 2.2, "crowd": 2, "layers": 0, "darkness": 1.0,
 		"phrase": 0,
 		"outro": ["Did you hear that? Five notes, side by side. That was a piece of the song."],
@@ -41,7 +41,7 @@ const CHAPTERS: Array[Dictionary] = [
 		],
 		"task": "BRING HOME LOST NOTES",
 		"goal": "kills", "amount": 12,
-		"kinds": {"note": 1.0}, "tones": [T.C, T.D, T.E], "new": {"tones": [T.F, T.G]},
+		"kinds": {"note": 1.0}, "tones": [T.C, T.D, T.E], "new": [{"tones": [T.F, T.G]}],
 		"wait": 2.0, "crowd": 3, "layers": 1, "darkness": 1.0,
 		"phrase": 1,
 		"outro": ["Another phrase. Whatever took the song will have noticed by now."],
@@ -53,8 +53,8 @@ const CHAPTERS: Array[Dictionary] = [
 			"Repeat their note quickly, without a pause, until they are calm. And stay in tune: only a clean line will carry this far.",
 		],
 		"task": "REACH A COMBO",
-		"goal": "combo", "amount": 12,
-		"kinds": {"note": 3.0, "tremolo": 1.0}, "tones": SEVEN, "new": {"kind": "tremolo", "weight": 1.0},
+		"goal": "combo", "amount": 20,
+		"kinds": {"note": 3.0, "tremolo": 1.0}, "tones": [T.C, T.D, T.E, T.F, T.G], "new": [{"tones": [T.A, T.B]}, {"kind": "tremolo", "weight": 1.0}],
 		"wait": 2.0, "crowd": 3, "layers": 1, "darkness": 1.0,
 		"phrase": 2,
 		"outro": ["Seven notes, one voice. Now you need more than one voice."],
@@ -67,7 +67,7 @@ const CHAPTERS: Array[Dictionary] = [
 		],
 		"task": "STRIKE CHORDS",
 		"goal": "chords", "amount": 2,
-		"kinds": {"note": 3.0, "triad": 1.0}, "tones": SEVEN, "new": {"kind": "triad", "weight": 1.0},
+		"kinds": {"note": 3.0, "triad": 1.0}, "tones": SEVEN, "new": [{"kind": "triad", "weight": 1.0}],
 		"wait": 2.8, "crowd": 3, "layers": 2, "darkness": 1.0,
 		"phrase": 3,
 		"outro": ["That was the last phrase. You know the whole song now. But something else has learned your sound."],
@@ -79,8 +79,8 @@ const CHAPTERS: Array[Dictionary] = [
 			"You can't outplay them. When one is close, stop. Let the quiet be yours, not theirs.",
 		],
 		"task": "OUTLAST THE RESTS",
-		"goal": "kills", "target": "rest", "amount": 4,
-		"kinds": {"note": 1.0, "rest": 1.0}, "tones": SEVEN, "new": {"kind": "rest", "weight": 1.0},
+		"goal": "kills", "target": "rest", "amount": 5,
+		"kinds": {"note": 1.0, "rest": 1.0}, "tones": SEVEN, "new": [{"kind": "rest", "weight": 1.0}],
 		"wait": 2.6, "crowd": 3, "layers": 1, "darkness": 0.35,
 		"outro": ["Silence is a part of music too. It only has to know its place."],
 	},
@@ -92,7 +92,7 @@ const CHAPTERS: Array[Dictionary] = [
 		],
 		"task": "BRING HOME LOST NOTES",
 		"goal": "kills", "amount": 15,
-		"kinds": {"note": 4.0, "tremolo": 1.0}, "tones": SEVEN, "new": {"tones": [T.CS, T.DS, T.FS, T.GS, T.AS, T.C2]},
+		"kinds": {"note": 4.0, "tremolo": 1.0}, "tones": SEVEN, "new": [{"tones": [T.CS, T.DS, T.FS, T.GS, T.AS, T.C2]}],
 		"wait": 2.0, "crowd": 4, "layers": 2, "darkness": 1.0,
 		"outro": ["Twelve tones, and none of them missing. It is waiting for you now."],
 	},
@@ -104,7 +104,7 @@ const CHAPTERS: Array[Dictionary] = [
 		],
 		"task": "SURVIVE",
 		"goal": "seconds", "amount": 60,
-		"kinds": {"note": 5.0, "tremolo": 1.5, "triad": 1.0, "crescendo": 1.2}, "tones": SEVEN, "new": {"kind": "crescendo", "weight": 1.2},
+		"kinds": {"note": 5.0, "tremolo": 1.5, "triad": 1.0, "crescendo": 1.2}, "tones": SEVEN, "new": [{"kind": "crescendo", "weight": 1.2}],
 		"wait": 2.6, "crowd": 5, "layers": 3, "darkness": 1.0,
 		"outro": ["Then, all at once, everything stops."],
 	},

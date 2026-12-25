@@ -9,6 +9,10 @@ signal died
 const FONT: Font = preload("res://assets/fonts/orbitron_bold.tres")
 const LINE_WIDTH: float = 5.0
 const PUSH_FADE: float = 3600.0
+const WRONG_PUSH: float = 420.0
+## A kill also shoves back the others around it.
+const SHOVE: float = 600.0
+const SHOVE_RADIUS: float = 260.0
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var collision_shape_node: CollisionShape2D = $CollisionShape2D
@@ -16,6 +20,8 @@ const PUSH_FADE: float = 3600.0
 @export var speed: int = 100
 @export var base_points: int = 100
 @export var damage: int = 1
+## How hard a right note throws it back. That makes the room to walk away before the next one.
+@export var hit_push: float = 900.0
 @export var kill_sound: String = "kill_note"
 ## Shown the first time this enemy appears.
 @export var display_name: String
@@ -25,6 +31,8 @@ var attacking: Player
 var notes: Array[Note] = []
 ## What its notes are picked from.
 var tones: Array = Note.tone.values()
+## Some of its notes have been played, but not all.
+var is_half_done: bool = false
 var push_velocity: Vector2 = Vector2.ZERO
 ## Seconds since it appeared.
 var age: float = 0.0
@@ -44,8 +52,8 @@ func _pick_notes() -> Array[Note]:
 
 func note_shot_hit(note_shot: Node2D) -> void:
 	flash = 1.0
-	push(note_shot.direction * 420.0)
 	var index: int = _find_note(note_shot.note)
+	push(player.global_position.direction_to(global_position) * (hit_push if index >= 0 else WRONG_PUSH))
 	if index >= 0:
 		player.stats.add_right_note()
 		_play_combo_sound()
@@ -66,6 +74,10 @@ func _find_note(shot: Note) -> int:
 	return notes.find_custom(func(note: Note) -> bool: return note.tone_played == shot.tone_played)
 
 
+func wants(note: Note) -> bool:
+	return _find_note(note) >= 0
+
+
 ## A chord plays its notes in every octave and takes all matching ones at once.
 func chord_hit(chord: Array[Note]) -> void:
 	flash = 1.0
@@ -81,12 +93,14 @@ func chord_hit(chord: Array[Note]) -> void:
 
 
 func push(impulse: Vector2) -> void:
-	push_velocity = impulse
+	if impulse.length() > push_velocity.length():
+		push_velocity = impulse
 
 
 func _remove_note(index: int) -> void:
 	var color: Color = notes[index].get_color()
 	notes.remove_at(index)
+	is_half_done = true
 	if notes.is_empty():
 		_die(color)
 
@@ -98,6 +112,9 @@ func _die(color: Color) -> void:
 	Audio.play("sfx/" + kill_sound)
 	get_tree().call_group("arena", "burst", global_position, color, 1.0)
 	get_tree().call_group("arena", "popup", global_position, "+%d" % points, color)
+	for other: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+		if global_position.distance_to(other.global_position) < SHOVE_RADIUS:
+			other.push(player.global_position.direction_to(other.global_position) * SHOVE)
 	died.emit()
 	queue_free()
 

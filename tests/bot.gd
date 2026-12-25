@@ -1,0 +1,290 @@
+extends Node
+## Plays endless mode through the real mouse and keys, with the eyes and hands of a person, and tells how far it
+## got. It stands still, only runs away, or kites: shoot, step back, shoot, step back. Kiting has to be the best
+## by far on every difficulty, and easy has to stay easy for a beginner.
+##     godot --headless --fixed-fps 30 res://tests/Bot.tscn -- [stand|run|kite] [easy|normal|hard] [beginner] [runs]
+## Without a style or a difficulty it plays all of them, one after the other. That takes a few minutes.
+
+signal finished
+
+const LEVEL: String = "res://scenes/levels/level_test/LevelTest.tscn"
+const STYLES: Array[String] = ["stand", "run", "kite"]
+const DIFFICULTIES: Array[String] = ["easy", "normal", "hard"]
+## Seconds it takes to read a new enemy, to go on to the next note of a chord and to press the same key again,
+## and how many notes are wrong.
+const PRACTISED: Dictionary = {"read": 0.45, "next": 0.3, "repeat": 0.17, "mistakes": 0.04}
+const BEGINNER: Dictionary = {"read": 0.9, "next": 0.6, "repeat": 0.28, "mistakes": 0.08}
+## A run that still goes on by then ends here.
+const LONGEST: float = 1200.0
+## The mouse gets most of the way to where the eyes are in a fifth of a second.
+const HAND_SPEED: float = 16.0
+## With an enemy closer than this it steps back between two shots, for so many seconds and so far.
+const SAFE_DISTANCE: float = 520.0
+const STEP_SECONDS: float = 0.34
+const STEP: float = 330.0
+## Closer than this, an enemy is shot at even if that wakes a Rest.
+const BITING_DISTANCE: float = 330.0
+
+var style: String
+var hands: Dictionary = PRACTISED
+var player: Player
+var generator: Path2D
+var time: float
+var kills: int
+var mouse: Vector2 = Vector2(960, 540)
+var button_down: bool = false
+## The enemy it plays, and how long its hands are still busy with the last note.
+var enemy: EnemyNote
+var busy: float
+var stepping: float
+var way_out: Vector2
+var heading: float = 0.0
+var look_in: float
+var chord: Array[Note] = []
+
+
+func _ready() -> void:
+	var styles: Array[String] = STYLES
+	var difficulties: Array[String] = DIFFICULTIES
+	var runs: int = 1
+	for word in OS.get_cmdline_user_args():
+		if word in STYLES:
+			styles = [word]
+		elif word in DIFFICULTIES:
+			difficulties = [word]
+		elif word == "beginner":
+			hands = BEGINNER
+		else:
+			runs = maxi(int(word), 1)
+	set_process(false)
+	# Before everything else in the level, and through its pauses.
+	process_priority = -100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.path = "%s/chordstrike_bot_%d.cfg" % [OS.get_temp_dir(), OS.get_process_id()]
+	Settings.config = ConfigFile.new()
+	# The desktop's cursor can't be moved from here, but the game's own can.
+	Settings.config.set_value(Settings.SECTION, "raw_input", DisplayServer.get_name() != "headless")
+	Settings.config.save(Settings.path)
+	get_window().size = Vector2i(1920, 1080)
+	# Otherwise the first change of the scene would free the bot.
+	get_tree().current_scene = null
+	await get_tree().process_frame
+	for difficulty in difficulties:
+		for new_style in styles:
+			for run in runs:
+				style = new_style
+				seed(run)
+				await _play(DIFFICULTIES.find(difficulty), run)
+				print("%-6s %-7s %5d s %5d kills %8d points   best combo %3d   health left %2d" % [
+					style, difficulty, time, kills, player.stats.score, player.stats.max_combo, player.stats.health])
+	DirAccess.remove_absolute(Settings.path)
+	get_tree().quit()
+
+
+func _play(difficulty: int, run: int) -> void:
+	Settings.set_value("difficulty", difficulty)
+	get_tree().change_scene_to_file(LEVEL)
+	await get_tree().scene_changed
+	await get_tree().process_frame
+	_click_on(get_tree().current_scene.get_node("Menu/Main/List/Buttons/Endless"))
+	await get_tree().scene_changed
+	await get_tree().process_frame
+	player = get_tree().get_first_node_in_group("players")
+	generator = player.get_node("Path2D")
+	generator.random.seed = run
+	generator.spawned.connect(func(new_enemy: EnemyNote) -> void: new_enemy.died.connect(func() -> void: kills += 1))
+	if Pointer.visible:
+		mouse = Pointer.get_screen_position()
+	if DisplayServer.get_name() == "headless":
+		# Nobody is watching, and what is hidden isn't drawn.
+		get_tree().current_scene.hide()
+		get_tree().current_scene.get_node("Hud").hide()
+	time = 0.0
+	kills = 0
+	enemy = null
+	busy = 0.0
+	stepping = 0.0
+	look_in = 0.0
+	chord.clear()
+	set_process(true)
+	await finished
+	set_process(false)
+	if button_down:
+		_press_mouse(false)
+
+
+func _process(delta: float) -> void:
+	time += delta
+	if player.stats.health == 0 or time >= LONGEST:
+		finished.emit()
+		return
+	# Eyes and hands don't slow down with the game.
+	var real: float = delta / Engine.time_scale
+	busy -= real
+	stepping -= real
+	look_in -= real
+	if player.chord_open:
+		_choose_chord()
+		return
+	# Whoever only runs from the horde still has to get to it.
+	if style != "run" or generator.is_practising:
+		_shoot()
+	if style != "stand":
+		_walk()
+	_move_mouse(real)
+
+
+func _get_enemies() -> Array:
+	var enemies: Array = get_tree().get_nodes_in_group("enemies").filter(func(other: EnemyNote) -> bool: return not other.is_queued_for_deletion())
+	enemies.sort_custom(func(a: EnemyNote, b: EnemyNote) -> bool: return _get_distance(a) < _get_distance(b))
+	return enemies
+
+
+func _get_distance(other: EnemyNote) -> float:
+	return other.global_position.distance_to(player.global_position)
+
+
+## Reads the nearest enemy, points at it and presses its key once it is marked.
+func _shoot() -> void:
+	var enemies: Array = _get_enemies()
+	var playable: Array = enemies.filter(func(other: EnemyNote) -> bool:
+		return other.notes and get_viewport().get_visible_rect().has_point(_to_screen(other.global_position)))
+	var is_haunted: bool = enemies.any(func(other: EnemyNote) -> bool: return other.notes.is_empty() and _get_distance(other) < SAFE_DISTANCE * 1.4)
+	if playable.is_empty() or is_haunted and _get_distance(playable[0]) > BITING_DISTANCE:
+		enemy = null
+		return
+	# It stays with one enemy, unless another is much closer.
+	if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or _get_distance(playable[0]) < _get_distance(enemy) * 0.6:
+		enemy = playable[0]
+		busy = maxf(busy, hands.read)
+	if player.stats.chord_charge >= 1.0 and playable.size() >= 4:
+		_open_chord(enemies)
+		return
+	if busy > 0.0 or stepping > 0.0 or player.target_node.enemy != enemy:
+		return
+	var is_repeat: bool = enemy.notes.size() > 1 and enemy.notes[1].tone_played == enemy.notes[0].tone_played
+	busy = hands.repeat if is_repeat else hands.next if enemy.notes.size() > 1 else hands.read
+	_press_note(Note.new(Note.NOTE_NATURAL_TONES.pick_random()) if randf() < hands.mistakes else enemy.notes[0])
+	if style == "kite" and _get_distance(enemies[0]) < SAFE_DISTANCE:
+		stepping = STEP_SECONDS
+
+
+## The chord that takes the most notes from the field.
+func _open_chord(enemies: Array) -> void:
+	var most: int = 0
+	for root in 12:
+		for quality in Chord.TRIADS:
+			var tones: Array = [root, (root + Chord.TRIADS[quality][0]) % 12, (root + Chord.TRIADS[quality][1]) % 12]
+			var count: int = 0
+			for other: EnemyNote in enemies:
+				count += other.notes.filter(func(note: Note) -> bool: return note.get_pitch_class() in tones).size()
+			if count > most:
+				most = count
+				chord = Note.from_tones(tones)
+	_press_key(KEY_SPACE)
+	busy = hands.read + hands.next
+
+
+func _choose_chord() -> void:
+	if busy <= 0.0 and chord:
+		_press_note(chord.pop_front())
+		busy = hands.next if chord else hands.read
+
+
+## Away from whatever is close, but not into a wall.
+func _walk() -> void:
+	var enemies: Array = _get_enemies()
+	# In front of a Rest there is nothing to shoot, only to keep away.
+	var is_waiting: bool = enemy == null
+	var is_leaving: bool = enemies and (style == "run" and not generator.is_practising or stepping > 0.0 or is_waiting and _get_distance(enemies[0]) < SAFE_DISTANCE)
+	if not is_leaving:
+		if button_down:
+			_press_mouse(false)
+		return
+	# Nobody looks around again sixty times a second.
+	if look_in <= 0.0:
+		look_in = 0.1
+		_find_way_out(enemies)
+	if not button_down and mouse.distance_to(_to_screen(way_out)) < 120.0:
+		_press_mouse(true)
+		if style == "kite" and not is_waiting:
+			_press_mouse(false)
+
+
+func _find_way_out(enemies: Array) -> void:
+	var least: float = INF
+	for i in 24:
+		var direction: Vector2 = Vector2.from_angle(TAU / 24.0 * i)
+		var danger: float = 0.25 * absf(angle_difference(heading, direction.angle()))
+		for share in [0.5, 1.0]:
+			var place: Vector2 = player.global_position + direction * STEP * share
+			var into_wall: Vector2 = (place.abs() - Arena.HALF_SIZE + Vector2(170, 170)).max(Vector2.ZERO)
+			danger += into_wall.length() / 60.0
+			for other: EnemyNote in enemies:
+				danger += (230.0 / maxf(place.distance_to(other.global_position), 60.0)) ** 2
+		if danger < least:
+			least = danger
+			way_out = player.global_position + direction * STEP
+			heading = direction.angle()
+
+
+func _move_mouse(real: float) -> void:
+	var goal: Vector2 = mouse
+	if style != "stand" and (style == "run" and not generator.is_practising or stepping > 0.0 or enemy == null):
+		goal = _to_screen(way_out)
+	elif is_instance_valid(enemy):
+		goal = _to_screen(enemy.global_position)
+	var next: Vector2 = mouse.lerp(goal, 1.0 - exp(-HAND_SPEED * real)).clamp(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	if next.distance_to(mouse) > 0.5:
+		_send_motion(next)
+
+
+func _to_screen(place: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform() * place
+
+
+func _send_motion(to: Vector2) -> void:
+	var event: InputEventMouseMotion = InputEventMouseMotion.new()
+	event.position = to
+	event.global_position = to
+	event.relative = to - mouse
+	mouse = to
+	Input.parse_input_event(event)
+
+
+func _press_mouse(pressed: bool) -> void:
+	button_down = pressed
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = mouse
+	event.global_position = mouse
+	Input.parse_input_event(event)
+
+
+func _click_on(control: Control) -> void:
+	_send_motion(control.get_global_rect().get_center())
+	for pressed in [true, false]:
+		await get_tree().process_frame
+		_press_mouse(pressed)
+
+
+func _press_note(note: Note) -> void:
+	var natural: Note = note if note.is_natural() else Note.new(note.tone_played - 1)
+	if not note.is_natural():
+		_send_key(KEY_SHIFT, true)
+	_press_key((InputMap.action_get_events("shoot-" + natural.get_note_tone())[0] as InputEventKey).physical_keycode)
+	if not note.is_natural():
+		_send_key(KEY_SHIFT, false)
+
+
+func _press_key(key: Key) -> void:
+	_send_key(key, true)
+	_send_key(key, false)
+
+
+func _send_key(key: Key, pressed: bool) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)

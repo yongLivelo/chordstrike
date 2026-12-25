@@ -9,8 +9,8 @@ Open the project in Godot (tested with 4.8) and press F5, or run `godot --path .
 
 | Action | Control |
 | --- | --- |
-| Move | Hold or click a mouse button |
-| Aim | Mouse |
+| Move | Hold a mouse button, or click where you want to go |
+| Aim | Mouse: the enemy nearest to the cursor is marked, and your shots go to it |
 | Shoot C D E F G A B | Q W E R A S D |
 | Shoot a sharp | Hold Shift |
 | Chord | Space, then three notes |
@@ -22,8 +22,22 @@ The keys keep their place on every keyboard layout, and the game shows the lette
 has eight chapters that are saved as you go. Endless mode adds notes and enemies over time and keeps a
 best score for each difficulty.
 
+**Practice.** Whatever is new comes alone first: two or three slow enemies, one after the other, that can't hurt you,
+with the name and the keys on the screen until you are done. Then the horde brings it too. It holds back until you have
+cleared the field, but only for a few seconds. In endless mode a new chord is practised about every minute, and triads
+only bring chords you have practised in this run.
+
+**Target.** You don't have to hit anything exactly. The marked enemy is lit so you can read its note, shots fly
+past everything else, and the camera leans a little that way. A Tremolo or Triad you have begun stays marked until
+you move the mouse to another enemy. With no enemy near the cursor, shots go to the cursor.
+
+**Kiting.** The horde comes in groups from one side, and every shot stops the ship for a moment. Step back between
+two shots to stay ahead of it: click, shoot, click, shoot. A place you only clicked is forgotten with the next shot,
+but while you hold the button the ship moves on by itself. A right note throws the enemy back, and a kill also shoves
+the ones around it.
+
 **Combo.** Every right note adds 10% to the score of the next kills and brings in more of the music.
-A wrong note ends the combo.
+A wrong note for the marked enemy ends the combo.
 
 **Chord.** Ten right notes fill the ring around the ship. Space then slows time and shows the twelve
 notes, with the ones that still lead to a chord lit up. A major, minor, diminished or augmented chord
@@ -33,7 +47,7 @@ takes those three notes away from every enemy around you.
 | --- | --- |
 | Note | Play the letter it carries |
 | Tremolo | Play its note three times, quickly: it recovers when you pause |
-| Triad | Play its three notes in any order, or strike its chord. New chords are named before they come |
+| Triad | Play its three notes in any order, or strike its chord |
 | Rest | Stop playing until it fades |
 | Crescendo | Kill it early: it grows bigger, faster and tougher |
 
@@ -50,8 +64,10 @@ takes those three notes away from every enemy around you.
 
 On a fresh clone, run `godot --headless --import` once.
 
-- **Tests:** `godot --headless res://tests/Tests.tscn`
+- **Tests:** `godot --headless --fixed-fps 60 res://tests/Tests.tscn`
+- **Balance:** `godot --headless --fixed-fps 30 res://tests/Bot.tscn` lets a bot play endless mode on every difficulty,
+  in about two minutes. It stands still, only runs away, or kites, and kiting has to last the longest by far
 - **Sound effects and music:** `python3 tools/make_audio.py` rebuilds them all (needs numpy and ffmpeg)
 - **A new enemy:** extend `EnemyNote`, choose its notes in `_pick_notes()`, and add its scene to
-  `SCENES` and a step to `TIMELINE` in `scenes/player/enemy_generator.gd`
+  `SCENES` and a step to `TIMELINE` in `scenes/player/enemy_generator.gd`, which also gives it its practice
 - **The story:** text, goals and enemies of every chapter are in `scenes/story/story.gd`

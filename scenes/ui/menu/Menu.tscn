@@ -145,7 +145,7 @@ horizontal_alignment = 1
 [node name="Key" type="Label" parent="Controls/Move" unique_id=957288943]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "HOLD MOUSE BUTTON"
+text = "HOLD OR CLICK MOUSE"
 horizontal_alignment = 1
 
 [node name="Aim" type="VBoxContainer" parent="Controls" unique_id=1656076215]
@@ -161,7 +161,7 @@ horizontal_alignment = 1
 [node name="Key" type="Label" parent="Controls/Aim" unique_id=1082695716]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "MOUSE"
+text = "MOUSE NEAR AN ENEMY"
 horizontal_alignment = 1
 
 [node name="Notes" type="VBoxContainer" parent="Controls" unique_id=911713093]

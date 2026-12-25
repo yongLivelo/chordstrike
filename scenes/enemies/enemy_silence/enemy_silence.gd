@@ -58,6 +58,7 @@ func chord_hit(chord: Array[Note]) -> void:
 func _remove_note(index: int) -> void:
 	var color: Color = notes[index].get_color()
 	notes.remove_at(index)
+	is_half_done = not notes.is_empty()
 	get_tree().call_group("arena", "burst", global_position, color, 0.5)
 	if notes.is_empty():
 		phrase += 1

@@ -1,6 +1,6 @@
 extends Node
 ## Checks the rules of the game in the real level. Exits with 1 if anything fails.
-##     godot --headless res://tests/Tests.tscn
+##     godot --headless --fixed-fps 60 res://tests/Tests.tscn
 
 const LEVEL: PackedScene = preload("res://scenes/levels/level_test/LevelTest.tscn")
 const Menu = preload("res://scenes/ui/menu/menu.gd")
@@ -25,7 +25,9 @@ func _ready() -> void:
 	var own_path: String = Settings.path
 	var own_settings: String = FileAccess.get_file_as_string(own_path)
 	Settings.path = "user://test_settings.cfg"
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_chord_warning", "_test_key_lights", "_test_multiplier"]:
+	# Without a display the window is a tiny square.
+	get_window().size = Vector2i(1920, 1080)
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -37,7 +39,14 @@ func _ready() -> void:
 	get_tree().quit(1 if failures else 0)
 
 
+## Like the menu does it for a new run.
 func _load_level() -> void:
+	Director.EnemyGenerator.known_chords.clear()
+	await _load_level_again()
+
+
+## Like the story does it for the next chapter.
+func _load_level_again() -> void:
 	if level:
 		level.free()
 	Settings.config = ConfigFile.new()
@@ -79,6 +88,41 @@ func _shoot(enemy: EnemyNote, tone: Note.tone) -> void:
 	shot.note = Note.new(tone)
 	enemy.note_shot_hit(shot)
 	shot.free()
+
+
+## Moves the mouse there, like the player's hand would, and lets the game see it.
+func _point_at(place: Vector2) -> void:
+	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion.position = get_viewport().get_canvas_transform() * place
+	motion.global_position = motion.position
+	Input.parse_input_event(motion)
+	Input.flush_buffered_events()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+## Presses and lets go of the key for a natural note.
+func _press(tone: Note.tone) -> void:
+	for pressed in [true, false]:
+		var event: InputEventKey = InputEventKey.new()
+		event.physical_keycode = InputMap.action_get_events("shoot-" + Note.new(tone).get_note_tone())[0].physical_keycode
+		event.pressed = pressed
+		Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _hold_mouse(pressed: bool) -> void:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_RIGHT
+	event.pressed = pressed
+	event.position = get_viewport().get_mouse_position()
+	event.global_position = event.position
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _seconds(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
 
 
 func _test_notes() -> void:
@@ -235,6 +279,8 @@ func _test_spawner() -> void:
 	timer.start(3.0)
 	generator._physics_process(0.1)
 	_check(timer.time_left > generator.SHORTEST_WAIT, "at first a single enemy is enough")
+	generator.next_step = generator.TIMELINE.size()
+	generator.waiting.clear()
 	generator._physics_process(generator.SECONDS_PER_EXTRA_ENEMY)
 	_check(timer.time_left <= generator.SHORTEST_WAIT, "but not later on")
 	timer.stop()
@@ -256,24 +302,21 @@ func _test_menu_highlight() -> void:
 
 func _test_timeline() -> void:
 	var generator: Path2D = player.get_node("Path2D")
-	generator._physics_process(0.0)
-	generator.elapsed = 0.0
-	for i in 12:
-		generator._generate_enemy()
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		_check(enemy.notes[0].tone_played in [Note.tone.C, Note.tone.D, Note.tone.E], "a run starts with C, D and E only")
-	for i in generator.TIMELINE.size():
-		generator._physics_process(1000.0)
+	generator.start_endless()
 	var hints: Array[String] = []
-	while generator.waiting or generator.next_triad:
-		generator._generate_enemy()
-		hints.append(level.get_node("Hud").banner_hint_node.text)
+	while generator.next_step < generator.TIMELINE.size() or generator.waiting or generator.is_practising:
+		if not generator.is_practising and generator.waiting.is_empty():
+			generator.elapsed = 1000.0
+		for enemy in _next_in(generator):
+			hints.append(level.get_node("Hud").banner_hint_node.text)
+			_check(enemy.display_name in ["NOTE", "TRIAD"] or enemy.hint in hints, "the first %s comes with its hint" % enemy.display_name)
+			enemy.free()
+		generator._physics_process(0.0)
 	var all: Array = generator.tones.duplicate()
 	all.sort()
-	_check(all == Note.tone.values(), "and ends with every note")
+	_check(all == Note.tone.values(), "a run ends with every note")
 	_check(generator.kinds.size() == 5, "and every kind of enemy")
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		_check(enemy.display_name == "NOTE" or enemy.hint in hints, "the first %s comes with its hint" % enemy.display_name)
+	generator.stop()
 
 
 func _test_silence() -> void:
@@ -281,10 +324,12 @@ func _test_silence() -> void:
 	_shoot(enemy, enemy.notes[1].tone_played)
 	_check(enemy.notes.size() == Story.SONG[0].size(), "the song has to be played in order")
 	for tones in Story.SONG:
+		# The throw after a phrase is over long before the next one is played.
+		enemy.push_velocity = Vector2.ZERO
 		for tone in tones:
 			_shoot(enemy, tone)
 	_check(enemy.is_final() and not enemy.is_queued_for_deletion(), "after the song only a chord is left")
-	_check(enemy.push_velocity == Vector2.ZERO, "and it is not thrown out of the reach of that chord")
+	_check(enemy.push_velocity.length() <= enemy.hit_push, "and it is not thrown out of the reach of that chord")
 	_shoot(enemy, Note.tone.A)
 	enemy.chord_hit(_notes([Note.tone.C, Note.tone.E, Note.tone.G]))
 	_check(not enemy.is_queued_for_deletion(), "and it has to be the right one")
@@ -295,7 +340,7 @@ func _test_silence() -> void:
 func _test_story_data() -> void:
 	var generator: Path2D = player.get_node("Path2D")
 	for data in Story.CHAPTERS:
-		var kinds: Array = data.kinds.keys() + [data.get("new", {}).get("kind", "note"), data.get("target", "note")]
+		var kinds: Array = data.kinds.keys() + [data.get("target", "note")] + data.get("new", []).map(func(step: Dictionary) -> String: return step.get("kind", "note"))
 		_check(kinds.all(func(kind: String) -> bool: return kind in generator.SCENES), data.title + " only uses known enemies")
 	_check(Story.CHAPTERS[-1].amount == Story.SONG.size() + 1, "the last chapter asks for every phrase and the chord")
 
@@ -393,7 +438,9 @@ func _test_spawns_out_of_sight() -> void:
 		camera.reset_smoothing()
 		camera.force_update_scroll()
 		var view: Rect2 = Rect2(camera.get_screen_center_position() - camera.get_viewport_rect().size / 2.0, camera.get_viewport_rect().size)
-		var seen: int = range(200).filter(func(_i: int) -> bool: return view.has_point(generator._pick_position())).size()
+		var seen: int = range(200).filter(func(_i: int) -> bool:
+			generator.side = -1.0
+			return view.has_point(generator._pick_position())).size()
 		_check(seen == 0, "enemies come from out of sight at %s, %d of 200 did not" % [place, seen])
 
 
@@ -430,21 +477,174 @@ func _test_best_score() -> void:
 	_check(Settings.get_value("story_chapter") == 3, "and so does everything else it saved")
 
 
-func _test_chord_warning() -> void:
+## Lets the generator go on until the next thing comes.
+func _next_in(generator: Path2D) -> Array:
+	generator._physics_process(0.0)
+	if not generator.is_practising:
+		generator._on_timer_timeout()
+	return get_tree().get_nodes_in_group("enemies")
+
+
+func _test_practice() -> void:
 	var T: Dictionary = Note.tone
 	var generator: Path2D = player.get_node("Path2D")
-	generator.kinds = {"triad": 1.0}
-	generator.tones = [T.C, T.E, T.G]
-	generator._generate_enemy()
-	_check(generator._count_enemies() == 0, "a new chord is named before its triad comes")
+	var hud: CanvasLayer = level.get_node("Hud")
+	generator.start_endless()
+	for tone in [T.C, T.D, T.E]:
+		var enemies: Array = _next_in(generator)
+		_check(enemies.size() == 1 and enemies[0].notes[0].tone_played == tone, "a run starts with its first notes, one at a time")
+		_check(enemies[0].speed == generator.PRACTICE_SPEED, "slowly")
+		_check("Q  W  E" in hud.banner_hint_node.text, "and the banner tells their keys")
+		generator._on_timer_timeout()
+		generator._physics_process(30.0)
+		_check(generator._count_enemies() == 1 and generator.elapsed == 0.0, "nothing else comes meanwhile")
+		player.invincibility_node.stop()
+		player.take_damage()
+		_check(player.stats.health == player.stats.base_health, "and nothing can be lost")
+		await _seconds(0.3)
+		_check(hud.banner_node.modulate.a > 0.9, "the name stays readable")
+		enemies[0].free()
 	generator._physics_process(0.0)
-	_check(generator.enemy_generator_timer_node.time_left > generator.SHORTEST_WAIT, "an empty field doesn't cut the warning short")
-	generator._generate_enemy()
-	var enemy: EnemyNote = get_tree().get_first_node_in_group("enemies")
-	_check(enemy.chord_name == "C MAJOR" and enemy.notes.size() == 3, "then exactly that chord comes")
-	generator._generate_enemy()
-	_check(generator._count_enemies() == 2, "a chord that is known comes at once")
+	_check(not generator.is_practising and not player.unbreakable, "after the last one it counts again")
+	_check(_next_in(generator).size() == generator.GROUP_SIZE, "and the horde comes")
+	_check(generator.enemy_generator_timer_node.time_left > 0.0, "and goes on coming")
+
+	generator.elapsed = 19.9
+	generator._physics_process(1.0)
+	generator._on_timer_timeout()
+	_check(generator._count_enemies() == generator.GROUP_SIZE and not generator.is_practising, "for something new the horde holds back until the field is empty")
+	generator._physics_process(generator.LONGEST_HOLD)
+	generator._on_timer_timeout()
+	_check(generator._count_enemies() > generator.GROUP_SIZE, "but not for ever: running away from the last ones doesn't stop it")
+	get_tree().call_group("enemies", "free")
+	_check(_next_in(generator)[0].notes[0].tone_played == T.F, "the practice comes as soon as they are gone")
 	generator.stop()
+	_check(not generator.is_practising and not player.unbreakable, "a chapter that ends in the middle of it ends it too")
+
+
+func _test_practice_chords() -> void:
+	var T: Dictionary = Note.tone
+	var generator: Path2D = player.get_node("Path2D")
+	generator.is_endless = false
+	generator.kinds = {"triad": 1.0}
+	generator.tones = [T.C, T.E, T.G, T.B]
+	generator.start()
+	var names: Array[String] = []
+	for i in 3:
+		var enemies: Array = _next_in(generator)
+		_check(enemies.size() == 1, "chords are practised one at a time")
+		names.append(enemies[0].chord_name)
+		_check(level.get_node("Hud").banner_title_node.text == names[0], "with the name on the screen")
+		enemies[0].free()
+	_check(names[0] == names[1] and names[1] == names[2], "three times the same for the first one")
+	for i in 5:
+		for enemy in _next_in(generator):
+			_check(not generator.is_practising and enemy.chord_name == names[0], "the horde only brings chords that were practised")
+			enemy.free()
+	generator._physics_process(generator.SECONDS_PER_CHORD)
+	var second: Array[String] = []
+	for i in 2:
+		var enemy: EnemyNote = _next_in(generator)[0]
+		_check(generator.is_practising, "later another chord is practised")
+		second.append(enemy.chord_name)
+		enemy.free()
+	_check(second[0] == second[1] and second[0] != names[0], "twice, and never one that is known")
+	generator._physics_process(0.0)
+	generator._physics_process(generator.SECONDS_PER_CHORD)
+	_check(generator.waiting.is_empty(), "with every chord known there is nothing left to practise")
+	generator.stop()
+	await _load_level_again()
+	_check(player.get_node("Path2D").known_chords.size() == 2, "the next chapter still knows them")
+	# There is no scene to reload, which the engine reports.
+	var scene: Node = get_tree().current_scene
+	get_tree().current_scene = null
+	level.get_node("Menu")._on_restart_pressed()
+	get_tree().current_scene = scene
+	reports.count = 0
+	_check(player.get_node("Path2D").known_chords.is_empty(), "a new run doesn't")
+
+
+func _test_held_banner() -> void:
+	var hud: CanvasLayer = level.get_node("Hud")
+	hud.hold_banner("C MAJOR", "keys")
+	player.stats.chord_charge = 1.0
+	_check(hud.banner_title_node.text == "C MAJOR", "what is announced meanwhile doesn't cover a held banner")
+	await _seconds(5.0)
+	_check(hud.banner_title_node.text == "C MAJOR" and hud.banner_node.modulate.a == 1.0, "which stays")
+	hud._on_chord_played("")
+	_check(hud.banner_title_node.text == "DISSONANCE", "a chord that was struck is answered at once")
+	await _seconds(2.6)
+	_check(hud.banner_title_node.text == "C MAJOR" and hud.banner_node.modulate.a > 0.9, "and gives the place back")
+	hud.hold_banner("")
+	_check(hud.banner_title_node.text == "CHORD READY", "then the one that waited is shown")
+	await _seconds(4.5)
+	_check(hud.banner_node.modulate.a == 0.0, "and goes")
+
+
+func _test_practice_in_story() -> void:
+	var director: Node = level.get_node("Director")
+	var generator: Path2D = player.get_node("Path2D")
+	for i in Story.CHAPTERS.size():
+		await _load_level()
+		director = level.get_node("Director")
+		generator = player.get_node("Path2D")
+		generator.is_endless = false
+		director.chapter = i
+		director._play_chapter(Story.CHAPTERS[i].merged({"intro": []}, true))
+		director.ticked.emit(3.0)
+		var practised: int = 0
+		while practised < 20 and Story.CHAPTERS[i].goal != "phrases":
+			var enemies: Array = _next_in(generator)
+			if not generator.is_practising:
+				break
+			practised += 1
+			_check(enemies.size() == 1 and player.unbreakable, "chapter %d practises one at a time" % (i + 1))
+			if Story.CHAPTERS[i].goal == "seconds":
+				director.ticked.emit(5.0)
+				_check(director.progress == 0.0, "and its clock waits")
+			enemies[0].free()
+		_check(practised == [3, 2, 4, 3, 2, 3, 5, 0][i], "chapter %d has %d to practise" % [i + 1, practised])
+	_check(player.unbreakable and generator._count_enemies() == 1, "the last enemy plays its first phrase alone, and can't win yet")
+	var silence: EnemyNote = get_tree().get_first_node_in_group("enemies")
+	silence.phrase_played.emit(1)
+	_check(not player.unbreakable and not generator.enemy_generator_timer_node.is_stopped(), "after it the others come")
+	director.chapter = 0
+
+
+func _test_practice_in_tutorial() -> void:
+	var director: Node = level.get_node("Director")
+	var generator: Path2D = player.get_node("Path2D")
+	player.unbreakable = true
+	var done: Array[bool] = []
+	var fight: Callable = func() -> void:
+		await director._fight("TRIAD", "", "triad", [[0, 4, 7], [0, 4, 7]])
+		done.append(true)
+	fight.call()
+	director.ticked.emit(1.0)
+	for i in 2:
+		generator._physics_process(0.0)
+		var enemy: EnemyNote = get_tree().get_first_node_in_group("enemies")
+		_check(generator._count_enemies() == 1 and enemy.chord_name == "C MAJOR", "the tutorial gives the same chord again")
+		enemy.free()
+	generator._physics_process(0.0)
+	director.ticked.emit(0.1)
+	_check(done.size() == 1 and player.unbreakable, "then it goes on, and still nothing can be lost")
+	generator._physics_process(5.0)
+	_check(generator._count_enemies() == 0 and generator.enemy_generator_timer_node.is_stopped(), "no horde comes there")
+
+
+func _test_kiting_lesson() -> void:
+	var director: Node = level.get_node("Director")
+	for place in [Vector2.ZERO, Arena.HALF_SIZE, -Arena.HALF_SIZE]:
+		player.position = place
+		director._teach_kiting()
+		director.ticked.emit(1.0)
+		var enemies: Array = get_tree().get_nodes_in_group("enemies")
+		_check(enemies.size() == 3, "the last lesson has three at once")
+		for enemy in enemies:
+			_check(Rect2(-Arena.HALF_SIZE, Arena.HALF_SIZE * 2.0).has_point(enemy.position), "inside the walls with the ship at %s, or it could never end" % place)
+		get_tree().call_group("enemies", "free")
+		director.ticked.emit(1.0)
 
 
 func _test_key_lights() -> void:
@@ -471,3 +671,319 @@ func _test_multiplier() -> void:
 		_check(hud.combo_node.visible, "every mode shows the combo")
 		_check(hud.multiplier_node.visible == (which != Director.mode.STORY), "but the story has no score for it to multiply")
 	Director.current_mode = Director.mode.ENDLESS
+
+
+func _test_target() -> void:
+	var target: Node2D = player.target_node
+	var near: EnemyNote = _spawn("note", _notes([Note.tone.C]), Vector2(500, 0))
+	var far: EnemyNote = _spawn("note", _notes([Note.tone.D]), Vector2(500, 330))
+	await _point_at(Vector2(420, 90))
+	_check(target.enemy == near, "the enemy nearest to the cursor is the target")
+	await _point_at(Vector2(480, 300))
+	_check(target.enemy == far, "moving the mouse to another one switches at once")
+	await _point_at(Vector2(-600, 0))
+	_check(target.enemy == null, "far from every enemy there is no target")
+	var rest: EnemyNote = _spawn("rest", [], Vector2(-600, 0))
+	await _point_at(rest.position)
+	_check(target.enemy == null, "a rest takes no notes, so it is never one")
+	var hidden: EnemyNote = _spawn("note", _notes([Note.tone.E]), Vector2(1040, -400))
+	await _point_at(Vector2(950, -400))
+	_check(target.enemy == null, "neither is an enemy outside the screen")
+	hidden.position.x = 900.0
+	await _point_at(Vector2(950, -400))
+	_check(target.enemy == hidden, "until it comes into view")
+
+
+func _test_target_stays() -> void:
+	var T: Dictionary = Note.tone
+	var target: Node2D = player.target_node
+	var left: EnemyNote = _spawn("note", _notes([T.C]), Vector2(300, -200))
+	var right: EnemyNote = _spawn("note", _notes([T.D]), Vector2(500, -200))
+	await _point_at(Vector2(385, -200))
+	_check(target.enemy == left, "the left one is a little nearer")
+	var switches: int = 0
+	for i in 20:
+		await _point_at(Vector2(395 + 10 * (i % 2), -200))
+		switches += int(target.enemy != left)
+	_check(switches == 0, "between two that are about equally near it doesn't flicker")
+	left.free()
+	right.free()
+
+	for kind in ["tremolo", "triad"]:
+		var enemy: EnemyNote = _spawn(kind, _notes([T.C, T.E, T.G] if kind == "triad" else [T.C, T.C, T.C]), Vector2(400, 200))
+		await _point_at(Vector2(400, 200))
+		_shoot(enemy, T.C)
+		var other: EnemyNote = _spawn("note", _notes([T.D]), Vector2(400, 200))
+		enemy.position = Vector2(650, 200)
+		await _point_at(Vector2(405, 205))
+		_check(target.enemy == enemy, "a %s that is half done stays the target when another enemy gets under a resting mouse" % kind)
+		await _point_at(Vector2(300, 100))
+		await _point_at(Vector2(400, 200))
+		_check(target.enemy == other, "but the player can still turn to that one")
+		enemy.free()
+		other.free()
+
+	var recovered: EnemyNote = _spawn("tremolo", _notes([T.C, T.C, T.C]), Vector2(400, 200))
+	_shoot(recovered, T.C)
+	recovered._process(recovered.RECOVER_SECONDS + 0.1)
+	_check(not recovered.is_half_done, "a tremolo that has recovered is not half done any more")
+
+
+func _test_target_light() -> void:
+	var target: Node2D = player.target_node
+	_check(not target.light_node.visible, "without a target nothing is lit")
+	var enemy: EnemyNote = _spawn("note", _notes([Note.tone.C]), Vector2(700, 0))
+	await _point_at(enemy.position)
+	await _seconds(0.3)
+	_check(target.light_node.energy == 1.0 and target.global_position == enemy.position, "the target is lit, so its note can be read far from the ship")
+	await _point_at(Vector2(-300, 0))
+	enemy.position.y = 80.0
+	await _seconds(0.35)
+	_check(target.enemy == null, "(the mouse has left it for a step of the ship)")
+	_check(target.light_node.energy > 0.7 and target.global_position == enemy.position, "the light stays with it that long, so it doesn't blink with every step")
+	enemy.free()
+	await _seconds(2.0)
+	_check(not target.light_node.visible, "but not for good")
+
+
+func _test_target_shot() -> void:
+	var T: Dictionary = Note.tone
+	var enemy: EnemyNote = _spawn("note", _notes([T.C]), Vector2(600, 0))
+	var in_the_way: EnemyNote = _spawn("note", _notes([T.D]), Vector2(350, 10))
+	await _point_at(Vector2(700, 200))
+	player.stats.combo = 3
+	_press(T.C)
+	await _seconds(0.5)
+	_check(not is_instance_valid(enemy), "the shot goes to the target, also with the cursor only near it")
+	_check(is_instance_valid(in_the_way) and player.stats.combo == 4, "past everything on its way")
+
+	enemy = _spawn("tremolo", _notes([T.C, T.C, T.C]), Vector2(700, 0))
+	await _point_at(Vector2(720, 0))
+	_press(T.C)
+	for i in 12:
+		enemy.position.y -= 20.0
+		await get_tree().physics_frame
+	await _seconds(0.3)
+	_check(enemy.notes.size() == 2, "and it follows a target that swerves")
+	await _point_at(enemy.position)
+	_press(T.D)
+	await _seconds(0.5)
+	_check(player.stats.combo == 0 and enemy.notes.size() == 2 and is_instance_valid(in_the_way), "a wrong note counts for the target that is marked")
+	enemy.free()
+
+	in_the_way.position = Vector2(0, 300)
+	await _point_at(Vector2(-700, 0))
+	_press(T.D)
+	await _seconds(0.3)
+	_check(is_instance_valid(in_the_way), "without a target a shot goes to the cursor")
+	in_the_way.position = Vector2(0, -300)
+	await _point_at(Vector2(0, -900))
+	_check(player.target_node.enemy == null, "(this far from the cursor there is none)")
+	_press(T.D)
+	await _seconds(0.4)
+	_check(not is_instance_valid(in_the_way), "and hits what it meets there")
+
+
+func _test_target_gone() -> void:
+	var T: Dictionary = Note.tone
+	var first: EnemyNote = _spawn("note", _notes([T.C]), Vector2(700, 0))
+	var second: EnemyNote = _spawn("note", _notes([T.D]), Vector2(700, 160))
+	await _point_at(Vector2(700, 20))
+	_press(T.C)
+	# Played while the first shot is still on its way.
+	_press(T.D)
+	await _seconds(0.9)
+	_check(not is_instance_valid(first) and not is_instance_valid(second) and player.stats.combo == 2, "a note played early goes to the next target")
+
+	first = _spawn("note", _notes([T.C]), Vector2(700, 0))
+	second = _spawn("note", _notes([T.D]), Vector2(700, 160))
+	await _point_at(Vector2(700, 20))
+	await _seconds(0.3)
+	_press(T.C)
+	_press(T.C)
+	await _seconds(0.9)
+	_check(not is_instance_valid(first) and is_instance_valid(second), "one too many")
+	_check(player.stats.combo == 3, "doesn't count as a wrong note for the next target, which was not marked yet")
+	_press(T.C)
+	await _seconds(0.5)
+	_check(player.stats.combo == 0, "but it does once the marker has closed around that one")
+	player.stats.combo = 3
+	await _point_at(Vector2(-700, 0))
+	await _point_at(Vector2(700, 160))
+	_press(T.C)
+	await _seconds(0.5)
+	_check(player.stats.combo == 0, "and at once for an enemy the mouse was moved to")
+
+
+func _test_camera_lean() -> void:
+	var camera: Camera2D = player.camera_node
+	await _seconds(0.3)
+	_check(camera.position.length() < 1.0, "without a target the camera stays on the ship")
+	var enemy: EnemyNote = _spawn("note", _notes([Note.tone.C]), Vector2(700, 0))
+	await _point_at(Vector2(700, 0))
+	await _seconds(0.1)
+	_check(camera.position.length() < 30.0, "it only glides towards a target")
+	await _seconds(2.0)
+	_check(camera.position.x > 40.0 and camera.position.x < 130.0 and absf(camera.position.y) < 1.0, "and only a little of the way")
+	_check(player.target_node.enemy == enemy, "so that the target stays the target")
+	var lean: float = camera.position.x
+	await _point_at(Vector2(-300, 0))
+	await _seconds(0.35)
+	_check(player.target_node.enemy == null and camera.position.x > lean * 0.85, "it doesn't sway back while the mouse is away for a step of the ship")
+	await _point_at(Vector2(700, 0))
+	await _seconds(1.0)
+	Settings.config.set_value(Settings.SECTION, "mouse_camera", true)
+	await _seconds(1.0)
+	_check(camera.position.x > 300.0, "a camera that follows the mouse still does")
+	enemy.free()
+	Settings.config.set_value(Settings.SECTION, "mouse_camera", false)
+	await _seconds(5.0)
+	_check(camera.position.length() < 1.0, "and without a target it comes back to the ship")
+
+
+func _test_shot_stops_ship() -> void:
+	var stop: float = player.cooldown_node.wait_time
+	await _point_at(Vector2(900, 0))
+	_hold_mouse(true)
+	await _seconds(0.4)
+	_check(player.velocity.x > 0.9 * player.stats.base_speed, "holding the button moves the ship at full speed")
+	_press(Note.tone.C)
+	_check(player.velocity == Vector2.ZERO, "a shot stops it at once")
+	var place: Vector2 = player.position
+	await _seconds(stop * 0.8)
+	_check(player.position == place, "for a short moment")
+	await _seconds(stop * 0.2 + 0.2)
+	_check(player.velocity.x > 0.9 * player.stats.base_speed, "with the button still held it moves on by itself")
+	_hold_mouse(false)
+	await _seconds(1.5)
+
+	await _point_at(player.position + Vector2(-700, 0))
+	_hold_mouse(true)
+	_hold_mouse(false)
+	await _seconds(0.3)
+	_check(player.velocity.x < -0.9 * player.stats.base_speed, "a click is enough to go somewhere")
+	_press(Note.tone.C)
+	place = player.position
+	await _seconds(stop + 0.5)
+	_check(player.position.distance_to(place) < 1.0, "but after a shot that place is forgotten")
+
+	_press(Note.tone.C)
+	_hold_mouse(true)
+	_hold_mouse(false)
+	await _seconds(stop * 0.8)
+	_check(player.position.distance_to(place) < 1.0, "a click right after a shot waits for the ship")
+	await _seconds(stop * 0.2 + 0.4)
+	_check(player.position.x < place.x - 100.0, "and counts then")
+
+
+func _test_waiting_note() -> void:
+	var T: Dictionary = Note.tone
+	var stop: float = player.cooldown_node.wait_time
+	var meant: EnemyNote = _spawn("tremolo", _notes([T.C, T.C, T.C]), Vector2(600, 0))
+	var other: EnemyNote = _spawn("note", _notes([T.D]), Vector2(-600, 0))
+	await _point_at(meant.position)
+	_press(T.C)
+	# This one has to wait for the stop to end, and by then the mouse is somewhere else.
+	_press(T.C)
+	await _point_at(other.position)
+	_check(player.target_node.enemy == other, "the mouse is on another enemy before the second note is out")
+	await _seconds(stop + 0.4)
+	_check(meant.notes.size() == 1 and player.stats.combo == 2, "a note that waits is for the enemy that was marked when it was pressed")
+	_check(is_instance_valid(other), "not for the one the mouse has moved to since")
+
+	await _point_at(meant.position)
+	_press(T.C)
+	_press(T.C)
+	await _point_at(Vector2(0, 450))
+	_hold_mouse(true)
+	_hold_mouse(false)
+	await _seconds(stop * 2.0 + 0.3)
+	_check(player.position.y > 100.0, "a click after it is not forgotten: first both notes, then the ship moves")
+
+
+func _test_push() -> void:
+	var T: Dictionary = Note.tone
+	var enemy: EnemyNote = _spawn("tremolo", _notes([T.C, T.C, T.C]), Vector2(400, 0))
+	await _point_at(enemy.position)
+	_press(T.D)
+	await _seconds(0.7)
+	var after_wrong: float = enemy.position.x
+	_check(after_wrong - 400.0 < 40.0, "a wrong note hardly moves an enemy")
+	_press(T.C)
+	await _seconds(0.7)
+	_check(enemy.position.x - after_wrong > 80.0 and absf(enemy.position.y) < 1.0, "a right one throws it back, away from the ship")
+	enemy.free()
+	# Touching the ship, an enemy is closer than the muzzle.
+	enemy = _spawn("tremolo", _notes([T.C, T.C, T.C]), Vector2(-95, 0))
+	await _point_at(enemy.position)
+	_press(T.C)
+	await _seconds(0.5)
+	_check(enemy.position.x < -150.0, "also from right in front of it")
+	enemy.free()
+
+	enemy = _spawn("note", _notes([T.C]), Vector2(400, 0))
+	var near: EnemyNote = _spawn("note", _notes([T.D]), Vector2(400, 120))
+	var far: EnemyNote = _spawn("note", _notes([T.D]), Vector2(400, 500))
+	await _point_at(enemy.position)
+	_press(T.C)
+	await _seconds(0.7)
+	_check(near.position.length() > Vector2(400, 120).length() + 20.0, "a kill shoves back the ones next to it")
+	_check(far.position == Vector2(400, 500), "but not the whole field")
+	near.push(Vector2(1300, 0))
+	near.push(Vector2(0, 400))
+	_check(near.push_velocity == Vector2(1300, 0), "and a weak push doesn't stop a strong one")
+
+
+## tests/bot.gd plays whole runs. This is only the race that decides them, where the enemies are the fastest.
+func _test_kiting() -> void:
+	var generator: Path2D = player.get_node("Path2D")
+	generator.difficulty = generator.DIFFICULTIES[-1]
+	for walks in [true, false]:
+		player.position = Vector2(700, 0)
+		player.camera_node.force_update_scroll()
+		for y in [-80, 0, 80]:
+			generator.spawn("note", [Note.tone.C], Vector2(1300, y))
+		var hits: Array[bool] = []
+		player.stats.health_change.connect(func(_health: int, _base: int) -> void: hits.append(true))
+		# Shoot, click, shoot, click. The shots go nowhere, so that only the walking counts.
+		for i in 8:
+			await _point_at(player.position + Vector2(-600, 0))
+			_press(Note.tone.D)
+			if walks:
+				_hold_mouse(true)
+				_hold_mouse(false)
+			await _seconds(0.5)
+		var nearest: float = INF
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			nearest = minf(nearest, player.position.distance_to(enemy.position))
+		if walks:
+			_check(hits.is_empty() and nearest > 550.0, "who walks between two shots keeps the horde at a distance, now it is %d" % nearest)
+		else:
+			_check(not hits.is_empty(), "who stands still is caught")
+		get_tree().call_group("enemies", "free")
+
+
+func _test_horde() -> void:
+	var generator: Path2D = player.get_node("Path2D")
+	generator.kinds = {"note": 1.0}
+	generator.tones = [Note.tone.C]
+	var sizes: Array[int] = []
+	for place in [Vector2.ZERO, Vector2(1500, 0), Vector2(1500, 900)]:
+		player.global_position = place
+		player.camera_node.force_update_scroll()
+		for i in 10:
+			generator.elapsed = 0.0 if i < 5 else 200.0
+			generator._on_timer_timeout()
+			var group: Array = get_tree().get_nodes_in_group("enemies")
+			sizes.append(group.size())
+			var widest: float = 0.0
+			for enemy in group:
+				widest = maxf(widest, group[0].position.distance_to(enemy.position))
+			_check(widest < 1000.0, "a group comes from one side, with the ship at %s it is %d wide" % [place, widest])
+			get_tree().call_group("enemies", "free")
+	_check(sizes[0] >= 3 and sizes[9] > sizes[0], "the horde comes in groups that get bigger")
+	generator.max_enemies = 4
+	generator._on_timer_timeout()
+	generator._on_timer_timeout()
+	_check(generator._count_enemies() == 4, "but never more than the field may hold")
+	generator.stop()

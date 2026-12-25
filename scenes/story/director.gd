@@ -10,8 +10,6 @@ enum mode {
 const GoalRing = preload("res://scenes/story/goal_ring.gd")
 const EnemyGenerator = preload("res://scenes/player/enemy_generator.gd")
 const Hud = preload("res://scenes/ui/hud/hud.gd")
-## Speed of the enemies in the tutorial, before the difficulty.
-const LESSON_SPEED: float = 0.7
 const MELODY_SECONDS: float = 0.42
 
 ## Every frame of play. Waiting on this instead of the tree's own signals stops with the pause and with the level.
@@ -78,9 +76,9 @@ func _play_chapter(data: Dictionary) -> void:
 	generator.tones = data.tones
 	generator.starting_timer = data.wait
 	generator.max_enemies = data.crowd
-	if data.has("new"):
-		generator.waiting.append(data.new)
-	generator.start()
+	generator.waiting.append_array(data.get("new", []))
+	if data.goal != "phrases":
+		generator.start()
 	# The dead don't win.
 	while progress < data.amount or player.stats.health == 0:
 		hud.show_task("%s   %d / %d" % [data.task, progress, data.amount])
@@ -121,12 +119,19 @@ func _follow_goal(data: Dictionary) -> void:
 		"chords":
 			player.chord_played.connect(func(chord_name: String) -> void: progress += 1.0 if chord_name else 0.0)
 		"seconds":
-			ticked.connect(func(delta: float) -> void: progress += delta)
+			ticked.connect(func(delta: float) -> void: progress += 0.0 if generator.is_practising else delta)
 		"phrases":
 			var enemy: EnemyNote = generator.spawn("silence", [])
-			enemy.phrase_played.connect(func(count: int) -> void: progress = count)
 			enemy.died.connect(_add_progress)
-			hud.show_banner(enemy.display_name, enemy.hint)
+			hud.hold_banner(enemy.display_name, enemy.hint)
+			# The first phrase is the practice: nothing else comes, and nothing can be lost.
+			player.unbreakable = true
+			enemy.phrase_played.connect(func(count: int) -> void:
+				progress = count
+				if count == 1:
+					hud.hold_banner("")
+					player.unbreakable = false
+					generator.start())
 
 
 func _add_progress() -> void:
@@ -156,7 +161,7 @@ func _play_tutorial() -> void:
 	await _say(["Everything that comes at you in this game is a musical note. This is how you play them. Nothing can hurt you here."])
 
 	for offset in [Vector2(520, -220), Vector2(-560, 200)]:
-		hud.show_task("MOVE", "Hold a mouse button to fly to the mouse. Reach the green ring.")
+		hud.show_task("MOVE", "Hold a mouse button to fly to the mouse, or click where you want to go. Reach the green ring.")
 		var ring: GoalRing = GoalRing.new()
 		ring.position = (player.position + offset).clamp(-Arena.HALF_SIZE * 0.8, Arena.HALF_SIZE * 0.8)
 		player.get_parent().add_child(ring)
@@ -165,45 +170,48 @@ func _play_tutorial() -> void:
 
 	var T: Dictionary = Note.tone
 	var first: String = NoteKeys.get_note_key(Note.new(T.C))
-	await _fight("SHOOT", "This is a C. Point the mouse at it and press %s, the key on its badge." % first, "note", [[T.C]])
+	await _fight("SHOOT", "This is a C. Move the mouse near it until it is marked, then press %s, the key on its badge." % first, "note", [[T.C]])
 	var keys: String = "  ".join(Note.all_natural_tones().map(NoteKeys.get_note_key))
 	await _fight("THE SCALE", "Seven notes, seven keys: %s. They are also shown below." % keys, "note", [[T.D], [T.E], [T.F], [T.G], [T.A], [T.B]])
 
 	player.stats.combo = 0
 	while player.stats.combo < 5:
-		await _fight("COMBO   %d / 5" % player.stats.combo, "Every right note raises your score and the music. A wrong one ends the combo. Get to 5.", "note", [Note.NOTE_NATURAL_TONES])
+		await _fight("COMBO   %d / 5" % player.stats.combo, "Every right note raises your score and the music. A wrong one for the marked enemy ends the combo. Get to 5.", "note", [Note.NOTE_NATURAL_TONES])
 	var shift: String = NoteKeys.get_key_name("shift").capitalize()
 	await _fight("SHARPS", "Notes with a # lie between the others. Hold %s and press the key." % shift, "note", [[T.CS], [T.FS], [T.GS]])
-	await _fight("TREMOLO", "It shakes, so play its note three times, quickly. It recovers if you pause.", "tremolo", [Note.NOTE_NATURAL_TONES])
-	await _fight("TRIAD", "Three notes in one. The name above says which chord it is. Play the notes in any order.", "triad", [Note.NOTE_NATURAL_TONES])
+	await _fight("TREMOLO", "It shakes, so play its note three times, quickly. It recovers if you pause.", "tremolo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
+	var chord: Array = [T.C, T.E, T.G]
+	await _fight("TRIAD", "Three notes in one, here C major. Play C, E and G in any order.", "triad", [chord, chord, chord])
 	await _teach_chord()
-	await _fight("REST", "Notes can't touch it. Stay close and play nothing until it fades.", "rest", [[T.C]])
-	await _fight("CRESCENDO", "It gets bigger, faster and tougher the longer it lives. Hit it early.", "crescendo", [Note.NOTE_NATURAL_TONES])
+	await _fight("REST", "Notes can't touch it. Stay close and play nothing until it fades.", "rest", [[T.C], [T.C]])
+	await _fight("CRESCENDO", "It gets bigger, faster and tougher the longer it lives. Hit it early.", "crescendo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
+	await _teach_kiting()
 
 	hud.show_task("")
 	Settings.set_value("tutorial_done", true)
-	await _say(["That is everything. The story brings these in one at a time, and the endless mode sees how long you last.", "Too fast or too slow? You can change the difficulty in the settings."])
+	await _say(["That is everything. In the story and the endless mode you practise whatever is new on a few single enemies, and then the horde comes.", "Too fast or too slow? You can change the difficulty in the settings."])
 	_leave(false)
 
 
-## One enemy after the other, from alternating sides, until all are beaten.
+## Three that are too many to stand still for. Nothing is lost if they do get close.
+func _teach_kiting() -> void:
+	hud.show_task("STEP BACK", "Every shot stops the ship for a moment. Click away from them, shoot, click, shoot.")
+	await _wait(0.5)
+	# Toward the middle of the arena, and none of them behind a wall.
+	var middle: Vector2 = Vector2(clampf(player.position.x, -1400.0, 1400.0), player.position.y + (560.0 if player.position.y < 0.0 else -560.0))
+	for x in [-90, 0, 90]:
+		generator.spawn("note", Note.NOTE_NATURAL_TONES, middle + Vector2(x, 0))
+	while get_tree().get_node_count_in_group("enemies"):
+		await ticked
+
+
+## One enemy after the other, until all are beaten.
 func _fight(title: String, hint: String, kind: String, tones_in_turn: Array) -> void:
 	hud.show_task(title, hint)
 	await _wait(0.5)
-	for i in tones_in_turn.size():
-		var enemy: EnemyNote = _spawn_lesson(kind, tones_in_turn[i], Vector2(480 if i % 2 == 0 else -480, -200))
-		await enemy.died
-		await _wait(0.4)
-
-
-func _spawn_lesson(kind: String, tones: Array, offset: Vector2) -> EnemyNote:
-	# Toward the middle of the arena if the player is near its edge.
-	for i in 2:
-		if absf(player.position[i] + offset[i]) > Arena.HALF_SIZE[i] - 100.0:
-			offset[i] = -offset[i]
-	var enemy: EnemyNote = generator.spawn(kind, tones, player.position + offset)
-	enemy.speed = int(enemy.speed * LESSON_SPEED)
-	return enemy
+	generator.practise(kind, tones_in_turn)
+	while generator.is_practising:
+		await ticked
 
 
 func _teach_chord() -> void:
@@ -212,7 +220,7 @@ func _teach_chord() -> void:
 	hud.show_task("CHORD", "Ten right notes fill the ring around you. It is full now: press %s, then %s for C, E and G." % [NoteKeys.get_key_name("chord").capitalize(), keys])
 	# Near a wall the first two come from the same side. In one spot they would push each other out of the arena.
 	for offset in [Vector2(480, -200), Vector2(-640, -200), Vector2(0, 330)]:
-		_spawn_lesson("triad", [T.C, T.E, T.G], offset)
+		generator.spawn_lesson("triad", [T.C, T.E, T.G], offset)
 	# Picked apart by hand, or missed with another chord, they come with a new full ring.
 	while get_tree().get_node_count_in_group("enemies"):
 		if not player.chord_open and player.stats.chord_charge < 1.0:

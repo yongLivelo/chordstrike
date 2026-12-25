@@ -19,6 +19,7 @@ motion_mode = 1
 script = ExtResource("1_enemy")
 speed = 120
 base_points = 5000
+hit_push = 420.0
 kill_sound = "player_death"
 display_name = "THE SILENCE"
 hint = "Play its song back, note by note"

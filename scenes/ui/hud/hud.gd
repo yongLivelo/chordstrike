@@ -28,6 +28,9 @@ var shows_multiplier: bool = true
 var shown_score: int = 0
 var health: int = 0
 var banner_tween: Tween
+## Title and hint of the banner that stays, and of the one that waits for it to end.
+var held_banner: Array[String] = []
+var next_banner: Array[String] = []
 var score_tween: Tween
 var combo_tween: Tween
 var overlay_tween: Tween
@@ -104,19 +107,48 @@ func _show_score(value: int) -> void:
 
 func _on_chord_played(chord_name: String) -> void:
 	if chord_name:
-		show_banner(chord_name.to_upper(), "")
+		_flash_banner(chord_name.to_upper(), "", 0.8)
 	else:
-		show_banner("DISSONANCE", "Those three notes are not a chord")
+		_flash_banner("DISSONANCE", "Those three notes are not a chord", 1.5 if held_banner else 3.2)
 
 
 ## A title and a line of text in the upper part of the screen, for a few seconds.
 func show_banner(title: String, hint: String) -> void:
+	if held_banner:
+		next_banner = [title, hint]
+	else:
+		_flash_banner(title, hint, 3.2 if hint else 0.8)
+
+
+## The same, but it stays until an empty title takes it away. Others wait for that.
+func hold_banner(title: String, hint: String = "") -> void:
+	if title:
+		held_banner = [title, hint]
+		_raise_banner(title, hint)
+	elif held_banner:
+		held_banner = []
+		if next_banner:
+			show_banner(next_banner[0], next_banner[1])
+			next_banner = []
+		else:
+			banner_tween = _restart(banner_tween)
+			banner_tween.tween_property(banner_node, "modulate:a", 0.0, 0.5)
+
+
+func _raise_banner(title: String, hint: String) -> void:
 	banner_title_node.text = title
 	banner_hint_node.text = hint
 	banner_tween = _restart(banner_tween)
 	banner_tween.tween_property(banner_node, "modulate:a", 1.0, 0.2)
-	banner_tween.tween_interval(3.2 if hint else 0.8)
+
+
+## Afterwards the one that stays comes back.
+func _flash_banner(title: String, hint: String, seconds: float) -> void:
+	_raise_banner(title, hint)
+	banner_tween.tween_interval(seconds)
 	banner_tween.tween_property(banner_node, "modulate:a", 0.0, 0.5)
+	if held_banner:
+		banner_tween.tween_callback(func() -> void: _raise_banner(held_banner[0], held_banner[1]))
 
 
 ## What to do right now. Stays until it is replaced, and an empty title takes it away.
