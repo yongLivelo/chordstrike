@@ -216,6 +216,7 @@ func _slow_down(time_scale: float, seconds: float) -> void:
 func _die() -> void:
 	if chord_open:
 		_close_chord()
+	queued_note = null
 	Audio.play("sfx/player_death")
 	Audio.set_intensity(0)
 	get_tree().call_group("arena", "burst", global_position, ship_node.color, 3.0)

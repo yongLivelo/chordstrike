@@ -43,10 +43,9 @@ func _process(delta: float) -> void:
 
 
 func light_up(note: Note) -> void:
-	for i in Note.NOTE_NATURAL_TONES.size():
-		var natural: int = Note.NOTE_NATURAL_TONES[i]
-		if note.tone_played == natural or (Input.is_action_pressed("shift") and note.tone_played == natural + 1):
-			glow[i] = 1.0
+	# A sharp is on the key below it, also when the story plays it without Shift.
+	var on_key_below: bool = note.with_shift or not note.is_natural()
+	glow[Note.NOTE_NATURAL_TONES.find(note.tone_played - int(on_key_below))] = 1.0
 
 
 func _draw() -> void:

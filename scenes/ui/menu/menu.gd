@@ -69,6 +69,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not visible and player.stats.health:
 		_open(screen.PAUSE)
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		_save_best()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -191,9 +193,9 @@ func _update_sensitivity() -> void:
 
 
 ## The mouse moves the same highlight as the keyboard, but only by really moving: a menu that opens
-## under a resting mouse keeps its own choice.
+## under a resting mouse keeps its own choice. Locked chapters can't be highlighted.
 func _on_button_gui_input(event: InputEvent, button: BaseButton) -> void:
-	if event is InputEventMouseMotion and event.relative:
+	if event is InputEventMouseMotion and event.relative and not button.disabled:
 		button.grab_focus()
 
 
@@ -201,8 +203,10 @@ func _get_best_key() -> String:
 	return Settings.BEST_SCORES[director.generator.DIFFICULTIES.find(director.generator.difficulty)]
 
 
-## Whether this run is a new record. Leaving through the menu counts too.
+## Whether this run is a new record. Leaving through the menu or closing the window counts too.
 func _save_best() -> bool:
+	# Another window of the game may have set a better one since.
+	Settings.config.load(Settings.path)
 	var is_best: bool = director.generator.is_endless and player.stats.score > Settings.get_value(_get_best_key())
 	if is_best:
 		Settings.set_value(_get_best_key(), player.stats.score)

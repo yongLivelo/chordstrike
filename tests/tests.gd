@@ -9,13 +9,30 @@ const Director = preload("res://scenes/story/director.gd")
 var failures: int = 0
 var level: Node
 var player: Player
+var reports: Reports = Reports.new()
+
+
+## Without this, a script error would only end its test early, and the test would still pass.
+class Reports extends Logger:
+	var count: int = 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		count += 1
 
 
 func _ready() -> void:
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_chord_warning"]:
+	OS.add_logger(reports)
+	var own_path: String = Settings.path
+	var own_settings: String = FileAccess.get_file_as_string(own_path)
+	Settings.path = "user://test_settings.cfg"
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_chord_warning", "_test_key_lights"]:
 		await _load_level()
 		await call(test)
+		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
+		reports.count = 0
 		print(test.trim_prefix("_"))
+	_check(FileAccess.get_file_as_string(own_path) == own_settings, "the player's own settings are left alone")
+	DirAccess.remove_absolute(Settings.path)
 	print("FAILED: %d" % failures if failures else "all tests passed")
 	get_tree().quit(1 if failures else 0)
 
@@ -23,6 +40,8 @@ func _ready() -> void:
 func _load_level() -> void:
 	if level:
 		level.free()
+	Settings.config = ConfigFile.new()
+	Settings.config.save(Settings.path)
 	Menu.skip_title = true
 	level = LEVEL.instantiate()
 	add_child(level)
@@ -98,6 +117,10 @@ func _test_note_enemy() -> void:
 	_shoot(enemy, Note.tone.C)
 	_check(enemy.is_queued_for_deletion() and player.stats.combo == 1, "the right note kills")
 	_check(player.stats.score == 110, "100 points, times 1.1 for a combo of 1")
+	player.stats.score = 0
+	player.stats.combo = 12
+	_shoot(_spawn("note", _notes([Note.tone.C])), Note.tone.C)
+	_check(player.stats.score == 230, "and times 2.3 for 13, without losing a point to rounding")
 
 
 func _test_triad() -> void:
@@ -186,7 +209,10 @@ func _test_damage_and_death() -> void:
 	player.invincibility_node.stop()
 	var deaths: Array[bool] = []
 	player.died.connect(func() -> void: deaths.append(true))
+	player.queued_note = Note.new(Note.tone.C)
 	player.take_damage(999)
+	player._on_cooldown_timeout()
+	_check(player.stats.notes_played == 0, "a note that was waiting is not played after death")
 	player.invincibility_node.stop()
 	player.take_damage()
 	_check(player.stats.health == 0 and deaths.size() == 1, "the player dies exactly once")
@@ -224,6 +250,8 @@ func _test_menu_highlight() -> void:
 	motion.relative = Vector2.ONE
 	quit.gui_input.emit(motion)
 	_check(quit.has_focus(), "a moving one takes it along")
+	menu.chapter_list_node.get_child(-1).gui_input.emit(motion)
+	_check(quit.has_focus(), "but not onto a locked chapter")
 
 
 func _test_timeline() -> void:
@@ -278,7 +306,6 @@ func _test_story_goal() -> void:
 
 
 func _test_settings() -> void:
-	var kept: String = Settings.config.encode_to_text()
 	Settings.config.set_value(Settings.SECTION, "difficulty", "hard")
 	_check(Settings.get_value("difficulty") == Settings.defaults["difficulty"], "a setting of the wrong type falls back to its default")
 	var glow: WorldEnvironment = level.get_node("WorldEnvironment")
@@ -286,8 +313,15 @@ func _test_settings() -> void:
 		Settings.config.set_value(Settings.SECTION, "graphics", graphics)
 		get_tree().call_group("graphics", "apply_graphics")
 		_check((glow.environment != null) == (graphics == Settings.graphics_level.HIGH), "only the highest level glows")
-	Settings.config.clear()
-	Settings.config.parse(kept)
+	var damaged: FileAccess = FileAccess.open(Settings.path, FileAccess.WRITE)
+	damaged.store_string("[settings]\nmusic_volume=loud\nstory_chapter=8\n")
+	damaged.close()
+	Settings._ready()
+	Settings.set_value("key_hints", false)
+	_check("story_chapter=8" in FileAccess.get_file_as_string(Settings.path + ".broken"), "a damaged file is kept before a save replaces it")
+	DirAccess.remove_absolute(Settings.path + ".broken")
+	# The engine reports the damage, as it should.
+	reports.count = 0
 
 
 func _test_raw_input() -> void:
@@ -304,7 +338,6 @@ func _test_raw_input() -> void:
 	_check(Pointer.get_screen_position().x == 0.0, "and stops at the edge of the screen")
 	Pointer.set_aiming(false)
 	Settings.config.set_value(Settings.SECTION, "raw_input", false)
-	Settings.config.set_value(Settings.SECTION, "sensitivity", 1.0)
 	Pointer.set_aiming(true)
 	_check(not Pointer.visible, "without raw input the desktop's cursor is used")
 
@@ -322,7 +355,6 @@ func _test_spawns_out_of_sight() -> void:
 
 
 func _test_best_score() -> void:
-	var kept: String = Settings.config.encode_to_text()
 	var menu: CanvasLayer = level.get_node("Menu")
 	var key: String = menu._get_best_key()
 	Settings.config.set_value(Settings.SECTION, key, 50)
@@ -330,9 +362,19 @@ func _test_best_score() -> void:
 	_check(menu._save_best() and Settings.get_value(key) == 100, "a record is saved")
 	player.stats.score = 70
 	_check(not menu._save_best() and Settings.get_value(key) == 100, "a lower score doesn't replace it")
-	Settings.config.clear()
-	Settings.config.parse(kept)
-	Settings.config.save(Settings.PATH)
+	player.stats.score = 150
+	menu.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	_check(Settings.get_value(key) == 150, "closing the window saves a record too")
+	var other_window: ConfigFile = ConfigFile.new()
+	other_window.load(Settings.path)
+	other_window.set_value(Settings.SECTION, key, 500)
+	other_window.save(Settings.path)
+	player.stats.score = 200
+	_check(not menu._save_best() and Settings.get_value(key) == 500, "a better one from another window stays")
+	other_window.set_value(Settings.SECTION, "story_chapter", 3)
+	other_window.save(Settings.path)
+	Settings.set_value("music_volume", 0.5)
+	_check(Settings.get_value("story_chapter") == 3, "and so does everything else it saved")
 
 
 func _test_chord_warning() -> void:
@@ -350,3 +392,18 @@ func _test_chord_warning() -> void:
 	generator._generate_enemy()
 	_check(generator._count_enemies() == 2, "a chord that is known comes at once")
 	generator.stop()
+
+
+func _test_key_lights() -> void:
+	var keys: NoteKeys = level.get_node("Hud").note_keys_node
+	var lit: Callable = func(note: Note) -> Array:
+		keys.glow.fill(0.0)
+		keys.light_up(note)
+		return range(keys.glow.size()).filter(func(i: int) -> bool: return keys.glow[i] > 0.0)
+	_check(lit.call(Note.new(Note.tone.GS)) == [4], "a sharp lights the key below it, also when the story plays it")
+	var shift_and_e: Note = Note.new(Note.tone.E)
+	shift_and_e.turn_accidental()
+	_check(lit.call(shift_and_e) == [2], "Shift and E play an F too, and light only E")
+	Input.action_press("shift")
+	_check(lit.call(Note.new(Note.tone.F)) == [3], "an F that was waiting lights its own key even if Shift is already down")
+	Input.action_release("shift")

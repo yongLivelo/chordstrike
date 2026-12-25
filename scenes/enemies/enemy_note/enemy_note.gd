@@ -92,7 +92,8 @@ func _remove_note(index: int) -> void:
 
 
 func _die(color: Color) -> void:
-	var points: int = int(base_points * player.stats.get_multiplier())
+	# Rounding matters: 100 times 2.3 comes out just under 230.
+	var points: int = roundi(base_points * player.stats.get_multiplier())
 	player.stats.score += points
 	Audio.play("sfx/" + kill_sound)
 	get_tree().call_group("arena", "burst", global_position, color, 1.0)

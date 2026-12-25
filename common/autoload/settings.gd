@@ -14,9 +14,11 @@ enum difficulty_level {
 	HARD,
 }
 
-const PATH: String = "user://settings.cfg"
 const SECTION: String = "settings"
 const BEST_SCORES: Array[String] = ["best_score_easy", "best_score_normal", "best_score"]
+
+## The tests switch to a file of their own.
+var path: String = "user://settings.cfg"
 var defaults: Dictionary = {
 	"master_volume": 0.8,
 	"music_volume": 0.6,
@@ -43,7 +45,9 @@ func _ready() -> void:
 	# Glow is what costs the most, and a graphics chip built into the processor feels it.
 	if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
 		defaults["graphics"] = graphics_level.MEDIUM
-	config.load(PATH)
+	# The next save drops whatever can't be read, so a damaged file is kept to be repaired by hand.
+	if config.load(path) not in [OK, ERR_FILE_NOT_FOUND]:
+		DirAccess.copy_absolute(path, path + ".broken")
 	_apply_volumes()
 	if get_value("fullscreen"):
 		_apply_fullscreen()
@@ -56,9 +60,11 @@ func get_value(key: String) -> Variant:
 
 
 func set_value(key: String, value: Variant) -> void:
+	# Another window of the game may have saved since, and the whole file is written.
+	config.load(path)
 	# Sliders give decimals even for whole steps.
 	config.set_value(SECTION, key, type_convert(value, typeof(defaults[key])))
-	var error: Error = config.save(PATH)
+	var error: Error = config.save(path)
 	if error:
 		push_warning("Could not save settings: " + error_string(error))
 	# The window is only touched on request: the desktop may have made it fullscreen by itself.

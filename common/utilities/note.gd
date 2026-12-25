@@ -36,6 +36,8 @@ const TONE_COLORS: Dictionary = {
 }
 
 var tone_played: tone
+## Shift and E play an F, so the tone alone doesn't tell which key it was.
+var with_shift: bool = false
 
 
 func _init(tone_played_arg: tone) -> void:
@@ -65,6 +67,7 @@ func get_pitch_class() -> int:
 
 func turn_accidental() -> void:
 	tone_played = tone_played + 1 as tone
+	with_shift = true
 
 
 static func all_natural_tones() -> Array[Note]:
