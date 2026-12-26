@@ -190,7 +190,9 @@ func _play_tutorial() -> void:
 
 	hud.show_task("")
 	Settings.set_value("tutorial_done", true)
-	await _say(["That is everything. In the story and the endless mode you practise whatever is new on a few single enemies, and then the horde comes.", "Too fast or too slow? You can change the difficulty in the settings."])
+	await _say(["That is everything. In the story and the endless mode you practise whatever is new on a few single enemies, and then the horde comes.",
+		"Want to look around? The key %s frees the camera, and %s brings it back to your ship. KEYS in the menu lets you change every key." % ["free_camera", "center_camera"].map(func(action: String) -> String: return NoteKeys.get_key_name(action).capitalize()),
+		"Too fast or too slow? You can change the difficulty in the settings."])
 	_leave(false)
 
 
