@@ -17,6 +17,7 @@ const BUTTON_WIDTH: float = 360.0
 const LEVEL_NAMES: Dictionary = {
 	"graphics": ["LOW", "MEDIUM", "HIGH"],
 	"difficulty": ["EASY", "NORMAL", "HARD"],
+	"camera": ["LOCKED", "MOUSE", "FREE"],
 }
 
 ## Set by a restart, so the next run starts at once instead of at the title.
@@ -42,7 +43,7 @@ static var skip_title: bool = false
 @onready var settings_node: Control = $Settings
 @onready var settings_list_node: Control = $Settings/Panel/List
 @onready var back_node: Button = $Settings/Panel/List/Back
-@onready var sensitivity_node: Range = settings_list_node.find_child("Sensitivity")
+@onready var camera_node: Slider = settings_list_node.find_child("Camera")
 @onready var chapters_node: Control = $Chapters
 @onready var chapter_list_node: Control = $Chapters/Panel/List/Buttons
 
@@ -168,13 +169,14 @@ func _setup_settings() -> void:
 			control.value_changed.connect(func(value: float) -> void:
 				Settings.set_value(key, value)
 				_show_value(control, key)
+				_update_sliders()
 				Audio.play("sfx/ui_move"))
 		else:
 			control.button_pressed = Settings.get_value(key)
 			control.toggled.connect(func(pressed: bool) -> void:
 				Settings.set_value(key, pressed)
-				_update_sensitivity())
-	_update_sensitivity()
+				_update_sliders())
+	_update_sliders()
 
 
 ## Every slider has a label next to it.
@@ -184,15 +186,21 @@ func _show_value(slider: Range, key: String) -> void:
 		text = LEVEL_NAMES[key][int(slider.value)]
 	elif key == "sensitivity":
 		text = "%.2f" % slider.value
+	elif key == "camera_edge":
+		text = "%d PX" % slider.value
 	(slider.get_parent().get_node("Value") as Label).text = text
 
 
 ## The desktop's own cursor has its own speed, so the slider only counts for raw input.
-func _update_sensitivity() -> void:
-	var raw: bool = Settings.get_value("raw_input")
-	sensitivity_node.editable = raw
-	sensitivity_node.focus_mode = Control.FOCUS_ALL if raw else Control.FOCUS_NONE
-	(sensitivity_node.get_parent() as Control).modulate.a = 1.0 if raw else 0.35
+## The other two only count for a camera that is moved with the edges.
+func _update_sliders() -> void:
+	var is_free: bool = Settings.get_value("camera") == Settings.camera_mode.FREE
+	var counts: Dictionary = {"Sensitivity": Settings.get_value("raw_input"), "CameraSpeed": is_free, "CameraEdge": is_free}
+	for slider_name: String in counts:
+		var slider: Slider = settings_list_node.find_child(slider_name)
+		slider.editable = counts[slider_name]
+		slider.focus_mode = Control.FOCUS_ALL if slider.editable else Control.FOCUS_NONE
+		(slider.get_parent() as Control).modulate.a = 1.0 if slider.editable else 0.35
 
 
 ## The mouse moves the same highlight as the keyboard, but only by really moving: a menu that opens
@@ -266,6 +274,10 @@ func _on_main_menu_pressed() -> void:
 
 
 func _on_settings_pressed() -> void:
+	# A key changes this one during play.
+	camera_node.set_value_no_signal(Settings.get_value("camera"))
+	_show_value(camera_node, "camera")
+	_update_sliders()
 	_show_panel(settings_node)
 	back_node.grab_focus()
 

@@ -359,9 +359,64 @@ custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
 horizontal_alignment = 2
 
-[node name="MouseCamera" type="CheckButton" parent="Settings/Panel/List" unique_id=1777047047]
+[node name="CameraRow" type="HBoxContainer" parent="Settings/Panel/List"]
 layout_mode = 2
-text = "CAMERA FOLLOWS THE MOUSE"
+
+[node name="Label" type="Label" parent="Settings/Panel/List/CameraRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "CAMERA"
+
+[node name="Camera" type="HSlider" parent="Settings/Panel/List/CameraRow"]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+max_value = 2.0
+rounded = true
+
+[node name="Value" type="Label" parent="Settings/Panel/List/CameraRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="CameraSpeedRow" type="HBoxContainer" parent="Settings/Panel/List"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/CameraSpeedRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "CAMERA SPEED (FREE)"
+
+[node name="CameraSpeed" type="HSlider" parent="Settings/Panel/List/CameraSpeedRow"]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+min_value = 0.25
+max_value = 3.0
+step = 0.05
+
+[node name="Value" type="Label" parent="Settings/Panel/List/CameraSpeedRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="CameraEdgeRow" type="HBoxContainer" parent="Settings/Panel/List"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Settings/Panel/List/CameraEdgeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "SCREEN EDGE (FREE)"
+
+[node name="CameraEdge" type="HSlider" parent="Settings/Panel/List/CameraEdgeRow"]
+custom_minimum_size = Vector2(340, 40)
+layout_mode = 2
+min_value = 5.0
+max_value = 45.0
+step = 5.0
+
+[node name="Value" type="Label" parent="Settings/Panel/List/CameraEdgeRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+horizontal_alignment = 2
 
 [node name="ScreenShake" type="CheckButton" parent="Settings/Panel/List" unique_id=1885126550]
 layout_mode = 2

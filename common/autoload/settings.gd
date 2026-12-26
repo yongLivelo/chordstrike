@@ -14,6 +14,13 @@ enum difficulty_level {
 	HARD,
 }
 
+## Locked on the ship, on the ship but leaning toward the mouse, or moved with the edges of the screen.
+enum camera_mode {
+	LOCKED,
+	MOUSE,
+	FREE,
+}
+
 const SECTION: String = "settings"
 const BEST_SCORES: Array[String] = ["best_score_easy", "best_score_normal", "best_score"]
 
@@ -28,7 +35,9 @@ var defaults: Dictionary = {
 	"key_hints": true,
 	"raw_input": false,
 	"sensitivity": 1.0,
-	"mouse_camera": false,
+	"camera": camera_mode.LOCKED,
+	"camera_speed": 1.0,
+	"camera_edge": 20,
 	"screen_shake": true,
 	"fullscreen": false,
 	"best_score_easy": 0,
@@ -48,6 +57,9 @@ func _ready() -> void:
 	# The next save drops whatever can't be read, so a damaged file is kept to be repaired by hand.
 	if config.load(path) not in [OK, ERR_FILE_NOT_FOUND]:
 		DirAccess.copy_absolute(path, path + ".broken")
+	# The camera used to have only this switch.
+	if config.get_value(SECTION, "mouse_camera", false):
+		defaults["camera"] = camera_mode.MOUSE
 	_apply_volumes()
 	if get_value("fullscreen"):
 		_apply_fullscreen()

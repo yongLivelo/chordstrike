@@ -14,6 +14,7 @@ Open the project in Godot (tested with 4.8) and press F5, or run `godot --path .
 | Shoot C D E F G A B | Q W E R A S D |
 | Shoot a sharp | Hold Shift |
 | Chord | Space, then three notes |
+| Camera | Y switches between locked and free, F brings a free one back to the ship |
 | Pause | Esc |
 
 The keys keep their place on every keyboard layout, and the game shows the letters printed on yours.
@@ -60,6 +61,8 @@ takes those three notes away from every enemy around you.
 - **Graphics.** High has the glow, which takes about 60% of the graphics card's time. Medium goes without it
   and is the default on graphics built into the processor. Low also drops the waves on the floor and the light of shots.
 - **Difficulty.** Easy, normal or hard, for the story and endless mode. It counts from the next run on.
+- **Camera.** Locked on the ship, leaning toward the mouse, or free: then you move it by pushing the mouse against an
+  edge of the screen. Its speed and how wide that edge is have their own sliders.
 - **Show keys on enemies.** The key for a note is on a badge under it. Turn it off once you know them.
 - **Raw mouse input.** Reads the mouse directly, without the desktop's pointer speed and acceleration, and
   makes the sensitivity slider count. When Godot runs natively on Wayland, the desktop's acceleration stays in.

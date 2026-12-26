@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -832,11 +832,11 @@ func _test_camera_lean() -> void:
 	_check(player.target_node.enemy == null and camera.position.x > lean * 0.85, "it doesn't sway back while the mouse is away for a step of the ship")
 	await _point_at(Vector2(700, 0))
 	await _seconds(1.0)
-	Settings.config.set_value(Settings.SECTION, "mouse_camera", true)
+	Settings.config.set_value(Settings.SECTION, "camera", Settings.camera_mode.MOUSE)
 	await _seconds(1.0)
 	_check(camera.position.x > 300.0, "a camera that follows the mouse still does")
 	enemy.free()
-	Settings.config.set_value(Settings.SECTION, "mouse_camera", false)
+	Settings.config.set_value(Settings.SECTION, "camera", Settings.camera_mode.LOCKED)
 	await _seconds(5.0)
 	_check(camera.position.length() < 1.0, "and without a target it comes back to the ship")
 
@@ -1076,3 +1076,41 @@ func _test_shot_curves() -> void:
 	await get_tree().physics_frame
 	var straight: Area2D = get_tree().current_scene.get_children().filter(func(node: Node) -> bool: return "swing" in node).back()
 	_check(straight.swing == 0.0, "without an enemy it flies straight on")
+
+
+func _hold_key(action: String, pressed: bool) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.physical_keycode = InputMap.action_get_events(action)[0].physical_keycode
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _test_free_camera() -> void:
+	var camera: Camera2D = player.camera_node
+	var screen: Vector2 = get_viewport().get_visible_rect().size
+	await _point_at(_behind(Vector2(screen.x - 2.0, screen.y / 2.0)))
+	await _seconds(0.3)
+	_check(camera.position.length() < 1.0, "a locked camera ignores the edges of the screen")
+	_hold_key("free_camera", true)
+	_hold_key("free_camera", false)
+	await _seconds(0.2)
+	var slow: float = camera.get_screen_center_position().x
+	_check(slow > 200.0 and slow < 450.0, "the right edge moves a free one to the right")
+	player.position = Vector2(-1500, 0)
+	Settings.set_value("camera_speed", 3.0)
+	await _seconds(0.5)
+	var wall: float = camera.limit_right - screen.x / 2.0
+	_check(is_equal_approx(camera.get_screen_center_position().x, wall) and camera.place.x == wall, "up to the wall, faster with a higher speed, and not after the ship")
+	_check(camera.get_ship_view() == Vector2(camera.limit_left + screen.x / 2.0, 0), "enemies still come from around the ship")
+	await _point_at(_behind(screen / 2.0))
+	await _seconds(0.2)
+	_check(is_equal_approx(camera.get_screen_center_position().x, wall), "away from the edges it stays")
+	_hold_key("center_camera", true)
+	await _seconds(0.1)
+	_hold_key("center_camera", false)
+	_check(camera.place == camera.get_ship_view(), "a key brings it back to the ship")
+	_hold_key("free_camera", true)
+	_hold_key("free_camera", false)
+	await _seconds(0.1)
+	_check(not camera.is_free and Settings.get_value("camera") == Settings.camera_mode.LOCKED, "and the other one locks it again")

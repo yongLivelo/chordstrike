@@ -260,7 +260,7 @@ func _pick_kind() -> String:
 
 func _pick_position() -> Vector2:
 	# Around what the camera shows, which near a wall is not centred on the player. The path fits a 1920x1080 view.
-	global_position = get_viewport().get_camera_2d().get_screen_center_position()
+	global_position = player.camera_node.get_ship_view()
 	scale = get_viewport_rect().size / Vector2(1920, 1080)
 	# Near a wall, part of the path is outside the arena.
 	for i in 300:

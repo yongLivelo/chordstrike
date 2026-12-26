@@ -29,7 +29,9 @@ func set_aiming(aiming: bool) -> void:
 			crosshair.position = get_viewport().get_mouse_position()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# With a free camera the mouse has to stop at the edges, also in a window or next to a second screen.
+	var is_free: bool = Settings.get_value("camera") == Settings.camera_mode.FREE
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if aiming and is_free else Input.MOUSE_MODE_VISIBLE
 	if was_raw:
 		get_viewport().warp_mouse(crosshair.position)
 	Input.set_custom_mouse_cursor(CROSSHAIR if aiming else null, Input.CURSOR_ARROW, CROSSHAIR.get_size() / 2.0 if aiming else Vector2.ZERO)
