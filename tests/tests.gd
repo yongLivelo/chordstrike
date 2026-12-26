@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -987,3 +987,92 @@ func _test_horde() -> void:
 	generator._on_timer_timeout()
 	_check(generator._count_enemies() == 4, "but never more than the field may hold")
 	generator.stop()
+
+
+## The place in the world that is behind this place on the screen.
+func _behind(screen: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * screen
+
+
+func _click() -> void:
+	_hold_mouse(true)
+	_hold_mouse(false)
+
+
+func _test_minimap() -> void:
+	var minimap: Control = get_tree().get_first_node_in_group("minimap")
+	var map: Rect2 = minimap.get_global_rect()
+	_check(get_viewport().get_visible_rect().encloses(map), "the map is on the screen")
+	await _point_at(_behind(map.get_center() - Vector2(map.size.x / 4.0, 0)))
+	_click()
+	await _seconds(0.3)
+	_check(player.get_way()[-1].distance_to(Vector2(-800, 0)) < 10.0, "a click on the map means that place in the arena")
+	await _seconds(1.5)
+	_check(player.position.distance_to(Vector2(-800, 0)) < 20.0 and player.get_way().is_empty(), "and the ship goes there")
+
+	await _point_at(player.position + Vector2(200, 0))
+	_hold_mouse(true)
+	await _point_at(_behind(map.get_center()))
+	await get_tree().physics_frame
+	var target: Vector2 = player.nav_agent_node.target_position
+	_check(target.distance_to(_behind(map.get_center())) < 30.0, "a button held since the floor still means the floor when the mouse gets onto the map")
+	_hold_mouse(false)
+	_hold_mouse(true)
+	await _point_at(_behind(map.position - Vector2(300, 300)))
+	await get_tree().physics_frame
+	_check(player.nav_agent_node.target_position == -Arena.HALF_SIZE, "one held since the map means its nearest edge when the mouse leaves it")
+	_hold_mouse(false)
+
+
+func _test_move_marker() -> void:
+	var marker: Node2D = player.move_marker_node
+	_check(not marker.visible, "no marker before a click")
+	await _point_at(Vector2(500, 200))
+	_click()
+	await _seconds(0.1)
+	_check(marker.visible and marker.closed < 1.0 and marker.global_position.distance_to(Vector2(500, 200)) < 5.0, "arrows close in on the place that was clicked")
+	await _seconds(0.5)
+	_check(marker.visible and marker.has_ring and marker.closed == 1.0, "a ring stays while the ship is on its way")
+	await _seconds(1.0)
+	_check(not marker.visible, "until it is there")
+
+	await _point_at(Vector2(-500, 200))
+	_click()
+	await _seconds(0.6)
+	_press(Note.tone.C)
+	await _seconds(0.1)
+	_check(not marker.visible, "or until a shot makes it forget the place")
+	await _point_at(Vector2(400, 200))
+	_hold_mouse(true)
+	await _seconds(0.8)
+	_check(not marker.visible, "no ring under the cursor while the button is held")
+	_hold_mouse(false)
+
+
+func _test_shot_curves() -> void:
+	var enemy: EnemyNote = _spawn("tremolo", _notes([Note.tone.C, Note.tone.C, Note.tone.C]), Vector2(800, 0))
+	await _point_at(enemy.position)
+	var sides: Array[float] = []
+	for i in 2:
+		_press(Note.tone.C)
+		await get_tree().process_frame
+		var shot: Area2D = get_tree().current_scene.get_children().filter(func(node: Node) -> bool: return "swing" in node).back()
+		var widest: float = 0.0
+		var last: float = 0.0
+		var progress: float = 0.0
+		while is_instance_valid(shot) and not shot.is_queued_for_deletion():
+			last = shot.head.y
+			progress = shot.progress
+			widest = last if absf(last) > absf(widest) else widest
+			await get_tree().physics_frame
+		_check(absf(widest) > 80.0, "a shot at an enemy swings out")
+		_check(progress == 1.0 and absf(last) < 0.1, "and is back on its line when it touches it")
+		sides.append(signf(widest))
+		await _seconds(0.4)
+	_check(sides[0] == -sides[1], "the next one swings out to the other side")
+	_check(enemy.notes.size() == 1, "both have hit")
+	enemy.free()
+	_press(Note.tone.C)
+	await get_tree().physics_frame
+	var straight: Area2D = get_tree().current_scene.get_children().filter(func(node: Node) -> bool: return "swing" in node).back()
+	_check(straight.swing == 0.0, "without an enemy it flies straight on")

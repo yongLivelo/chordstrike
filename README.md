@@ -9,7 +9,7 @@ Open the project in Godot (tested with 4.8) and press F5, or run `godot --path .
 
 | Action | Control |
 | --- | --- |
-| Move | Hold a mouse button, or click where you want to go |
+| Move | Hold a mouse button, or click where you want to go, on the floor or on the minimap |
 | Aim | Mouse: the enemy nearest to the cursor is marked, and your shots go to it |
 | Shoot C D E F G A B | Q W E R A S D |
 | Shoot a sharp | Hold Shift |
@@ -27,9 +27,13 @@ with the name and the keys on the screen until you are done. Then the horde brin
 cleared the field, but only for a few seconds. In endless mode a new chord is practised about every minute, and triads
 only bring chords you have practised in this run.
 
-**Target.** You don't have to hit anything exactly. The marked enemy is lit so you can read its note, shots fly
-past everything else, and the camera leans a little that way. A Tremolo or Triad you have begun stays marked until
-you move the mouse to another enemy. With no enemy near the cursor, shots go to the cursor.
+**Target.** You don't have to hit anything exactly. The marked enemy is lit so you can read its note, shots curve
+into it past everything else while a ring closes around it, and the camera leans a little that way. A Tremolo or Triad you have begun stays marked until
+you move the mouse to another enemy. With no enemy near the cursor, a shot flies straight to the cursor
+and hits what it meets first.
+
+**Minimap.** It shows the whole arena, every enemy in the color of its next note, and the way the ship was sent. Arrows
+close in on the place you clicked, and a ring stays there until you arrive or shoot.
 
 **Kiting.** The horde comes in groups from one side, and every shot stops the ship for a moment. Step back between
 two shots to stay ahead of it: click, shoot, click, shoot. A place you only clicked is forgotten with the next shot,

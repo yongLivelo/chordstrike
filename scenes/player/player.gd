@@ -7,6 +7,8 @@ signal chord_change(notes: Array[Note], is_open: bool)
 signal chord_played(chord_name: String)
 
 const Target = preload("res://scenes/player/target.gd")
+const MoveMarker = preload("res://scenes/player/move_marker.gd")
+const Minimap = preload("res://scenes/ui/hud/minimap.gd")
 const NOTE_SHOT_SCENE: PackedScene = preload("res://scenes/skills/note_shot/NoteShot.tscn")
 const CHORD_ATTACK_SCENE: PackedScene = preload("res://scenes/skills/chord_attack/ChordAttack.tscn")
 const ACCELERATION: float = 7000.0
@@ -26,9 +28,13 @@ const DAMAGE_PUSH_RADIUS: float = 420.0
 @onready var trail_node: GPUParticles2D = $Trail
 @onready var camera_node: Camera2D = $Camera2D
 @onready var target_node: Target = $Target
+@onready var move_marker_node: MoveMarker = $MoveMarker
 @export var stats: PlayerStats
 
 var is_moving: bool = false
+## The minimap, if the button went down on it. Then the cursor means places on that and not on the floor, also
+## when it leaves the map while the button is held.
+var pressed_minimap: Minimap
 var queued_note: Note
 ## What was marked when its key was pressed, and whether that was too early for a wrong note to count.
 var queued_target: EnemyNote
@@ -57,8 +63,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		is_moving = Input.is_action_pressed("move")
 		if event.is_pressed():
 			# Set here too, so that even a click shorter than one physics frame counts.
-			nav_agent_node.target_position = Pointer.get_world_position()
-			get_tree().call_group("arena", "ripple", Pointer.get_world_position(), Color.WHITE, 0.3)
+			var minimap: Minimap = get_tree().get_first_node_in_group("minimap")
+			pressed_minimap = minimap if minimap and minimap.has_pointer() else null
+			nav_agent_node.target_position = _get_pointed_position()
+			move_marker_node.close_in()
+			get_tree().call_group("arena", "ripple", _get_pointed_position(), Color.WHITE, 0.3)
 
 	if event.is_action_pressed("chord"):
 		if chord_open:
@@ -97,7 +106,7 @@ func _physics_process(delta: float) -> void:
 	# The button may have been released while the game was paused.
 	is_moving = is_moving and Input.is_action_pressed("move")
 	if is_moving:
-		nav_agent_node.target_position = Pointer.get_world_position()
+		nav_agent_node.target_position = _get_pointed_position()
 
 	var desired: Vector2 = Vector2.ZERO
 	# A shot holds the ship in place until the next one is possible.
@@ -109,6 +118,20 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	global_position = global_position.clamp(-Arena.HALF_SIZE, Arena.HALF_SIZE)
 	trail_node.amount_ratio = clampf(velocity.length() / stats.base_speed, 0.0, 1.0)
+
+
+## Where the cursor sends the ship.
+func _get_pointed_position() -> Vector2:
+	return pressed_minimap.get_pointed_position() if pressed_minimap else Pointer.get_world_position()
+
+
+## From the ship to where it was sent. Empty when it is there.
+func get_way() -> PackedVector2Array:
+	if nav_agent_node.is_navigation_finished():
+		return []
+	var way: PackedVector2Array = [global_position]
+	way.append_array(nav_agent_node.get_current_navigation_path().slice(nav_agent_node.get_current_navigation_path_index()))
+	return way
 
 
 func _shoot_queued_note() -> void:
@@ -240,6 +263,7 @@ func _die() -> void:
 	get_tree().call_group("arena", "burst", global_position, ship_node.color, 3.0)
 	camera_node.shake(1.0)
 	velocity = Vector2.ZERO
+	nav_agent_node.target_position = global_position
 	ship_node.hide()
 	trail_node.emitting = false
 	set_process(false)

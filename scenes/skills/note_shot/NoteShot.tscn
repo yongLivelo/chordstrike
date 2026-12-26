@@ -4,6 +4,13 @@
 [ext_resource type="Material" path="res://scenes/world/additive.tres" id="2_add"]
 [ext_resource type="Texture2D" uid="uid://lb0hr3lw55xf" path="res://scenes/world/light.tres" id="3_light"]
 
+[sub_resource type="Curve" id="Curve_ribbon"]
+_data = [Vector2(0, 0), 0.0, 1.0, 0, 0, Vector2(1, 1), 1.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_ribbon"]
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.85)
+
 [sub_resource type="CircleShape2D" id="CircleShape2D_shot"]
 radius = 20.0
 
@@ -20,6 +27,15 @@ shape = SubResource("CircleShape2D_shot")
 wait_time = 1.2
 one_shot = true
 autostart = true
+
+[node name="Ribbon" type="Line2D" parent="."]
+top_level = true
+material = ExtResource("2_add")
+width = 20.0
+width_curve = SubResource("Curve_ribbon")
+gradient = SubResource("Gradient_ribbon")
+joint_mode = 2
+end_cap_mode = 2
 
 [node name="PointLight2D" type="PointLight2D" parent="." unique_id=121204759]
 energy = 1.1

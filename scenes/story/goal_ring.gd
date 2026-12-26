@@ -7,6 +7,10 @@ const COLOR: Color = Color(0.4, 1.0, 0.75)
 @onready var player: Player = get_tree().get_first_node_in_group("players") as Player
 
 
+func _ready() -> void:
+	add_to_group("goals") # for the minimap
+
+
 func _process(_delta: float) -> void:
 	queue_redraw()
 	if global_position.distance_to(player.global_position) < RADIUS:

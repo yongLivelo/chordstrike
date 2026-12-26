@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://b2rnr6hxjs1jg" path="res://scenes/ui/hud/health_bar.gd" id="2_health"]
 [ext_resource type="Script" uid="uid://cgygatrq5gr1f" path="res://scenes/ui/hud/note_keys.gd" id="3_keys"]
 [ext_resource type="Theme" uid="uid://b24uv2ghutf2q" path="res://common/theme.tres" id="4_theme"]
+[ext_resource type="Script" path="res://scenes/ui/hud/minimap.gd" id="5_minimap"]
 
 [sub_resource type="Gradient" id="Gradient_damage"]
 offsets = PackedFloat32Array(0.66, 1)
@@ -151,6 +152,21 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("3_keys")
+
+[node name="Minimap" type="Control" parent="Control" groups=["minimap"]]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -336.0
+offset_top = -228.0
+offset_right = -48.0
+offset_bottom = -48.0
+mouse_filter = 2
+script = ExtResource("5_minimap")
 
 [node name="Task" type="Label" parent="Control"]
 layout_mode = 1
