@@ -1,6 +1,7 @@
 extends Camera2D
 ## Stays on the player, or leans toward the mouse when that option is on, and always a little toward
-## the target. A free camera stays where the edges of the screen have moved it. Also does the screen shake.
+## the target. A free camera stays where the edges of the screen or the middle mouse button
+## have moved it. Also does the screen shake.
 
 const Target = preload("res://scenes/player/target.gd")
 const LEAN: float = 0.5
@@ -19,6 +20,8 @@ const EDGE_SPEED: float = 1800.0
 var mouse_lean: Vector2 = Vector2.ZERO
 var target_lean: Vector2 = Vector2.ZERO
 var shake_amount: float = 0.0
+## Where on the screen the mouse was in the last frame.
+var last_mouse: Vector2
 
 
 func _ready() -> void:
@@ -38,9 +41,10 @@ func _process(delta: float) -> void:
 	if is_free != (Settings.get_value("camera") == Settings.camera_mode.FREE):
 		_switch()
 	if is_free:
-		_move_by_edges(delta)
+		_move_by_mouse(delta)
 	else:
 		_follow_ship(delta)
+	last_mouse = Pointer.get_screen_position()
 
 	shake_amount = move_toward(shake_amount, 0.0, SHAKE_DECAY * delta)
 	offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * MAX_SHAKE * shake_amount * shake_amount
@@ -50,17 +54,21 @@ func _switch() -> void:
 	is_free = not is_free
 	place = get_screen_center_position()
 	Pointer.set_aiming(true)
-	var hint: String = "Move it with the edges of the screen, %s brings it back to the ship" % NoteKeys.get_key_name("center_camera")
+	var hint: String = "The edges of the screen or the middle mouse button move it, %s brings it back to the ship" % NoteKeys.get_key_name("center_camera")
 	get_tree().call_group("hud", "show_banner", "FREE CAMERA" if is_free else "LOCKED CAMERA", hint if is_free else "")
 
 
-func _move_by_edges(delta: float) -> void:
+func _move_by_mouse(delta: float) -> void:
 	var mouse: Vector2 = Pointer.get_screen_position()
 	var edge: float = Settings.get_value("camera_edge")
 	var far: Vector2 = get_viewport_rect().size - Vector2.ONE * edge
 	var push: Vector2 = Vector2(float(mouse.x >= far.x) - float(mouse.x < edge), float(mouse.y >= far.y) - float(mouse.y < edge))
-	# Choosing a chord slows down the game, but not the camera.
-	place += push.limit_length() * EDGE_SPEED * Settings.get_value("camera_speed") * delta / Engine.time_scale
+	if Input.is_action_pressed("grab_camera"):
+		# Like a hand on the floor: what is under the mouse stays there.
+		place += last_mouse - mouse
+	else:
+		# Choosing a chord slows down the game, but not the camera.
+		place += push.limit_length() * EDGE_SPEED * Settings.get_value("camera_speed") * delta / Engine.time_scale
 	if Input.is_action_pressed("center_camera"):
 		place = target_node.player.global_position
 	place = _keep_inside(place)

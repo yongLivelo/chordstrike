@@ -111,9 +111,9 @@ func _press(tone: Note.tone) -> void:
 	Input.flush_buffered_events()
 
 
-func _hold_mouse(pressed: bool) -> void:
+func _hold_mouse(pressed: bool, button: MouseButton = MOUSE_BUTTON_RIGHT) -> void:
 	var event: InputEventMouseButton = InputEventMouseButton.new()
-	event.button_index = MOUSE_BUTTON_RIGHT
+	event.button_index = button
 	event.pressed = pressed
 	event.position = get_viewport().get_mouse_position()
 	event.global_position = event.position
@@ -1110,6 +1110,24 @@ func _test_free_camera() -> void:
 	await _seconds(0.1)
 	_hold_key("center_camera", false)
 	_check(camera.place == camera.get_ship_view(), "a key brings it back to the ship")
+	player.position = Vector2.ZERO
+	_hold_key("center_camera", true)
+	await _seconds(0.1)
+	_hold_key("center_camera", false)
+	await _point_at(_behind(screen / 2.0))
+	_hold_mouse(true, MOUSE_BUTTON_MIDDLE)
+	await _seconds(0.1)
+	var grabbed: Vector2 = Pointer.get_world_position()
+	await _point_at(_behind(screen / 2.0 - Vector2(300, 200)))
+	_check(camera.place.distance_to(Vector2(300, 200)) < 2.0 and Pointer.get_world_position().distance_to(grabbed) < 2.0, "the middle button drags the floor along with the mouse")
+	await _point_at(_behind(Vector2(1.0, screen.y / 2.0)))
+	var held: Vector2 = camera.place
+	await _seconds(0.3)
+	_check(camera.place == held, "and the edges don't pull meanwhile")
+	_hold_mouse(false, MOUSE_BUTTON_MIDDLE)
+	await _seconds(0.2)
+	_check(camera.place.x < held.x, "until it is let go")
+	_check(player.position == Vector2.ZERO, "the ship stays where it is")
 	_hold_key("free_camera", true)
 	_hold_key("free_camera", false)
 	await _seconds(0.1)
