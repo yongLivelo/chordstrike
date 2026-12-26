@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -1213,3 +1213,19 @@ func _test_flash() -> void:
 	for i in 3:
 		director.ticked.emit(1.0)
 	_check(lesson.done, "and goes on after it")
+
+
+func _test_spread() -> void:
+	var enemies: Array[EnemyNote] = []
+	for i in 9:
+		var enemy: EnemyNote = _spawn("note", [], Vector2(1000 + i % 3 * 75, (i / 3 - 1) * 75))
+		enemy.speed = 200
+		enemies.append(enemy)
+	await _seconds(2.0)
+	var closest: float = INF
+	for enemy in enemies:
+		_check(enemy.position.length() > 1000.0 - 200.0 * 2.0 - 40.0, "nobody gets to the ship sooner than by walking")
+		for other in enemies:
+			if other != enemy:
+				closest = minf(closest, enemy.position.distance_to(other.position))
+	_check(closest > 105.0, "a cluttered group spreads out, the closest two are %d apart" % closest)

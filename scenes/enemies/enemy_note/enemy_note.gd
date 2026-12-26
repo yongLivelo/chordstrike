@@ -13,6 +13,9 @@ const WRONG_PUSH: float = 420.0
 ## A kill also shoves back the others around it.
 const SHOVE: float = 600.0
 const SHOVE_RADIUS: float = 260.0
+## Room it keeps to the others, from edge to edge, and how hard it moves away when there is none, in walking speeds.
+const SPACING: float = 80.0
+const SPREAD: float = 1.5
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var collision_shape_node: CollisionShape2D = $CollisionShape2D
@@ -137,10 +140,28 @@ func _physics_process(delta: float) -> void:
 	push_velocity = push_velocity.move_toward(Vector2.ZERO, PUSH_FADE * delta)
 	if not attacking:
 		nav_agent_node.target_position = player.global_position
-		velocity += _get_walk_velocity(global_position.direction_to(nav_agent_node.get_next_path_position()))
+		var direction: Vector2 = global_position.direction_to(nav_agent_node.get_next_path_position())
+		var walk: Vector2 = _get_walk_velocity(direction)
+		velocity += walk + _get_spread(direction) * walk.length() * SPREAD
 	move_and_slide()
 	if attacking:
 		attacking.take_damage(damage)
+
+
+## Away from the others that are too close, but never toward the ship: that would make the front ones faster.
+func _get_spread(direction: Vector2) -> Vector2:
+	var away: Vector2 = Vector2.ZERO
+	for other: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+		if other != self:
+			var gap: float = global_position.distance_to(other.global_position) - _get_radius() - other._get_radius()
+			if gap < SPACING:
+				away += other.global_position.direction_to(global_position) * minf(1.0 - gap / SPACING, 1.0)
+	away -= direction * maxf(away.dot(direction), 0.0)
+	return away.limit_length()
+
+
+func _get_radius() -> float:
+	return (collision_shape_node.shape as CircleShape2D).radius * global_scale.x
 
 
 func _get_walk_velocity(direction: Vector2) -> Vector2:
