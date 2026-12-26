@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -1132,3 +1132,40 @@ func _test_free_camera() -> void:
 	_hold_key("free_camera", false)
 	await _seconds(0.1)
 	_check(not camera.is_free and Settings.get_value("camera") == Settings.camera_mode.LOCKED, "and the other one locks it again")
+
+
+func _test_keys() -> void:
+	var menu: Node = level.find_child("Menu", true, false)
+	var list: Node = menu.key_list_node
+	_check(Settings.get_key("chord") == KEY_F and Settings.get_key("center_camera") == KEY_SPACE, "the keys to start with")
+	menu._open(Menu.screen.PAUSE)
+	menu._on_keys_pressed()
+	list.get_node("chord").pressed.emit()
+	_check("PRESS A KEY" in list.get_node("chord").text, "a button waits for the new key")
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = true
+	event.physical_keycode = KEY_Q
+	menu._input(event)
+	_check(Settings.get_key("chord") == KEY_Q and Settings.get_key("shoot-c") == KEY_F, "a key that is taken changes places")
+	_check(list.get_node("chord").text.ends_with("Q") and NoteKeys.get_note_key(Note.new(Note.tone.C)) == "F", "and the menu and the game show it")
+	list.get_node("grab_camera").pressed.emit()
+	var button: InputEventMouseButton = InputEventMouseButton.new()
+	button.pressed = true
+	button.button_index = MOUSE_BUTTON_XBUTTON1
+	menu._input(button)
+	_check(InputMap.event_is_action(button, "grab_camera") and NoteKeys.get_key_name("grab_camera") == "MOUSE 4", "a mouse button works too")
+	list.get_node("shift").pressed.emit()
+	event.physical_keycode = KEY_ESCAPE
+	menu._input(event)
+	_check(Settings.get_key("shift") == KEY_SHIFT and not menu.waiting_action, "Esc leaves it as it was")
+	InputMap.load_from_project_settings()
+	Settings._ready()
+	_check(Settings.get_key("chord") == KEY_Q, "the next start still knows them")
+	menu._close()
+	player.stats.chord_charge = 1.0
+	_hold_key("chord", true)
+	_hold_key("chord", false)
+	_check(player.chord_open, "and the chord opens with it")
+	player._close_chord()
+	menu._on_reset_keys_pressed()
+	_check(Settings.get_key("chord") == KEY_F and Settings.get_key("shoot-c") == KEY_Q and Settings.get_key("grab_camera") == -MOUSE_BUTTON_MIDDLE, "reset brings the first ones back")

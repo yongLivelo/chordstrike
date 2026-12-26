@@ -39,7 +39,7 @@ var dialog_tween: Tween
 
 func _ready() -> void:
 	banner_node.modulate.a = 0.0
-	dialog_key_node.text = "%s  >" % NoteKeys.get_key_name("chord")
+	dialog_key_node.text = "SPACE  >"
 	best_node.text = "BEST %d" % Settings.get_value(Settings.BEST_SCORES[clampi(Settings.get_value("difficulty"), 0, 2)])
 	var player = get_tree().get_first_node_in_group("players")
 	if player:
@@ -175,7 +175,7 @@ func say(text: String) -> void:
 	dialog_node.hide()
 
 
-## Before anything else gets the key, because Space also opens a chord.
+## Before anything else gets the key.
 func _input(event: InputEvent) -> void:
 	if not dialog_node.visible or not event.is_action_pressed("ui_accept"):
 		return

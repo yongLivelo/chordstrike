@@ -46,9 +46,13 @@ static var skip_title: bool = false
 @onready var camera_node: Slider = settings_list_node.find_child("Camera")
 @onready var chapters_node: Control = $Chapters
 @onready var chapter_list_node: Control = $Chapters/Panel/List/Buttons
+@onready var keys_node: Control = $Keys
+@onready var key_list_node: Control = $Keys/Panel/List/Buttons
 
 var current: screen
 var is_best: bool = false
+## The action that gets the next key that is pressed.
+var waiting_action: String = ""
 
 
 func _ready() -> void:
@@ -58,7 +62,11 @@ func _ready() -> void:
 		button.gui_input.connect(_on_button_gui_input.bind(button))
 		button.focus_entered.connect(Audio.play.bind("sfx/ui_move"))
 		button.pressed.connect(Audio.play.bind("sfx/ui_click"))
-	note_keys_label_node.text = " ".join(NoteKeys.get_shoot_actions().map(NoteKeys.get_key_name))
+	for action: String in Settings.KEY_ACTIONS:
+		(key_list_node.get_node(action) as Button).pressed.connect(func() -> void:
+			waiting_action = action
+			_show_keys())
+	_show_keys()
 	_setup_settings()
 	if skip_title:
 		skip_title = false
@@ -75,10 +83,40 @@ func _notification(what: int) -> void:
 		_save_best()
 
 
+## While a button in the list of keys waits for its new one.
+func _input(event: InputEvent) -> void:
+	if not waiting_action or not event.is_pressed() or not (event is InputEventKey or event is InputEventMouseButton):
+		return
+	var key: int = event.physical_keycode if event is InputEventKey else -event.button_index
+	if -key in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		# These two move the ship. Here such a click only means something else in the menu.
+		waiting_action = ""
+		_show_keys()
+		return
+	get_viewport().set_input_as_handled()
+	if -key in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT] or key == 0:
+		return
+	if key != KEY_ESCAPE:
+		Settings.set_key(waiting_action, key)
+	waiting_action = ""
+	_show_keys()
+
+
+## Everywhere in the menu, and for the rest of the game.
+func _show_keys() -> void:
+	NoteKeys.read_keys()
+	for action: String in Settings.KEY_ACTIONS:
+		var key_name: String = "PRESS A KEY" if action == waiting_action else NoteKeys.get_key_name(action)
+		(key_list_node.get_node(action) as Button).text = "%s :  %s" % [Settings.KEY_ACTIONS[action], key_name]
+	note_keys_label_node.text = " ".join(NoteKeys.get_shoot_actions().map(NoteKeys.get_key_name))
+	($Controls/Sharps/Key as Label).text = "HOLD %s" % NoteKeys.get_key_name("shift")
+	($Controls/Chord/Key as Label).text = "%s, THEN 3 NOTES" % NoteKeys.get_key_name("chord")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("pause"):
 		return
-	if settings_node.visible or chapters_node.visible:
+	if settings_node.visible or chapters_node.visible or keys_node.visible:
 		_show_main()
 	elif visible and current == screen.PAUSE:
 		_close()
@@ -125,6 +163,7 @@ func _close() -> void:
 func _show_main() -> void:
 	settings_node.hide()
 	chapters_node.hide()
+	keys_node.hide()
 	main_node.show()
 	controls_node.visible = current != screen.GAME_OVER
 	match current:
@@ -280,6 +319,17 @@ func _on_settings_pressed() -> void:
 	_update_sliders()
 	_show_panel(settings_node)
 	back_node.grab_focus()
+
+
+func _on_keys_pressed() -> void:
+	_show_panel(keys_node)
+	($Keys/Panel/List/Back as Button).grab_focus()
+
+
+func _on_reset_keys_pressed() -> void:
+	Settings.set_value("keys", {})
+	Settings.apply_keys()
+	_show_keys()
 
 
 func _on_back_pressed() -> void:

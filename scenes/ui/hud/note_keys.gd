@@ -14,6 +14,10 @@ static var key_names: Dictionary = {}
 
 
 func _ready() -> void:
+	read_keys()
+
+
+static func read_keys() -> void:
 	for action in ["shift", "chord"] + get_shoot_actions():
 		key_names[action] = get_key_name(action)
 
@@ -24,9 +28,11 @@ static func get_shoot_actions() -> Array:
 
 ## What is printed on that key of the player's own keyboard, whatever its layout.
 static func get_key_name(action: String) -> String:
-	var physical: Key = (InputMap.action_get_events(action)[0] as InputEventKey).physical_keycode
+	var physical: int = Settings.get_key(action)
+	if physical < 0:
+		return "MIDDLE MOUSE" if -physical == MOUSE_BUTTON_MIDDLE else "MOUSE %d" % (-physical - 4)
 	# There is no keyboard to ask when the tests run without a display.
-	var label: Key = physical if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_label_from_physical(physical)
+	var label: int = physical if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_label_from_physical(physical)
 	return OS.get_keycode_string(label).to_upper()
 
 

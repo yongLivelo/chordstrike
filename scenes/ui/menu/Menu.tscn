@@ -109,6 +109,11 @@ custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 text = "SETTINGS"
 
+[node name="Keys" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "KEYS"
+
 [node name="MainMenu" type="Button" parent="Main/List/Buttons"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
@@ -209,7 +214,7 @@ horizontal_alignment = 1
 [node name="Key" type="Label" parent="Controls/Chord" unique_id=216680768]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "SPACE, THEN 3 NOTES"
+text = "F, THEN 3 NOTES"
 horizontal_alignment = 1
 
 [node name="Settings" type="CenterContainer" parent="." unique_id=1782575677]
@@ -507,6 +512,107 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "BACK"
 
+[node name="Keys" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+
+[node name="Panel" type="PanelContainer" parent="Keys"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="List" type="VBoxContainer" parent="Keys/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Keys/Panel/List"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "KEYS"
+horizontal_alignment = 1
+
+[node name="Buttons" type="GridContainer" parent="Keys/Panel/List"]
+layout_mode = 2
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 16
+columns = 2
+
+[node name="shoot-c" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shift" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shoot-d" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="chord" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shoot-e" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="free_camera" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shoot-f" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="center_camera" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shoot-g" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="grab_camera" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shoot-a" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Reset" type="Button" parent="Keys/Panel/List/Buttons"]
+text = "RESET ALL"
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="shoot-b" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Back" type="Button" parent="Keys/Panel/List"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
 [connection signal="pressed" from="Main/List/Buttons/Resume" to="." method="_on_resume_pressed"]
 [connection signal="pressed" from="Main/List/Buttons/Restart" to="." method="_on_restart_pressed"]
 [connection signal="pressed" from="Main/List/Buttons/Story" to="." method="_on_story_pressed"]
@@ -517,3 +623,6 @@ text = "BACK"
 [connection signal="pressed" from="Main/List/Buttons/Quit" to="." method="_on_quit_pressed"]
 [connection signal="pressed" from="Settings/Panel/List/Back" to="." method="_on_back_pressed"]
 [connection signal="pressed" from="Chapters/Panel/List/Back" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Keys" to="." method="_on_keys_pressed"]
+[connection signal="pressed" from="Keys/Panel/List/Buttons/Reset" to="." method="_on_reset_keys_pressed"]
+[connection signal="pressed" from="Keys/Panel/List/Back" to="." method="_on_back_pressed"]

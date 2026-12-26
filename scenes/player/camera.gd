@@ -54,7 +54,7 @@ func _switch() -> void:
 	is_free = not is_free
 	place = get_screen_center_position()
 	Pointer.set_aiming(true)
-	var hint: String = "The edges of the screen or the middle mouse button move it, %s brings it back to the ship" % NoteKeys.get_key_name("center_camera")
+	var hint: String = "Push the mouse against an edge of the screen, or drag with %s. %s brings it back to the ship" % ["grab_camera", "center_camera"].map(func(action: String) -> String: return NoteKeys.get_key_name(action).capitalize())
 	get_tree().call_group("hud", "show_banner", "FREE CAMERA" if is_free else "LOCKED CAMERA", hint if is_free else "")
 
 

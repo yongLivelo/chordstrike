@@ -22,6 +22,12 @@ enum camera_mode {
 }
 
 const SECTION: String = "settings"
+## What the player can put on another key, and what the menu calls it.
+const KEY_ACTIONS: Dictionary = {
+	"shoot-c": "NOTE C", "shift": "SHARPS (HOLD)", "shoot-d": "NOTE D", "chord": "CHORD",
+	"shoot-e": "NOTE E", "free_camera": "FREE / LOCKED CAMERA", "shoot-f": "NOTE F", "center_camera": "CAMERA TO SHIP",
+	"shoot-g": "NOTE G", "grab_camera": "DRAG CAMERA (HOLD)", "shoot-a": "NOTE A", "shoot-b": "NOTE B",
+}
 const BEST_SCORES: Array[String] = ["best_score_easy", "best_score_normal", "best_score"]
 
 ## The tests switch to a file of their own.
@@ -33,6 +39,8 @@ var defaults: Dictionary = {
 	"graphics": graphics_level.HIGH,
 	"difficulty": difficulty_level.NORMAL,
 	"key_hints": true,
+	# Only what the player has changed, as in get_key().
+	"keys": {},
 	"raw_input": false,
 	"sensitivity": 1.0,
 	"camera": camera_mode.LOCKED,
@@ -60,6 +68,7 @@ func _ready() -> void:
 	# The camera used to have only this switch.
 	if config.get_value(SECTION, "mouse_camera", false):
 		defaults["camera"] = camera_mode.MOUSE
+	apply_keys()
 	_apply_volumes()
 	if get_value("fullscreen"):
 		_apply_fullscreen()
@@ -92,6 +101,40 @@ func set_value(key: String, value: Variant) -> void:
 		get_tree().call_group("graphics", "apply_graphics")
 	else:
 		_apply_volumes()
+
+
+## The place of the action's key on the keyboard, or a mouse button as a negative number.
+func get_key(action: String) -> int:
+	var event: InputEvent = InputMap.action_get_events(action)[0]
+	return -event.button_index if event is InputEventMouseButton else event.physical_keycode
+
+
+## If the key belongs to another action, the two change places.
+func set_key(action: String, key: int) -> void:
+	var keys: Dictionary = get_value("keys").duplicate()
+	for other: String in KEY_ACTIONS:
+		if other != action and get_key(other) == key:
+			keys[other] = get_key(action)
+	keys[action] = key
+	set_value("keys", keys)
+	apply_keys()
+
+
+func apply_keys() -> void:
+	InputMap.load_from_project_settings()
+	var keys: Dictionary = get_value("keys")
+	for action in keys:
+		if action not in KEY_ACTIONS or keys[action] is not int:
+			continue
+		var event: InputEvent
+		if keys[action] < 0:
+			event = InputEventMouseButton.new()
+			event.button_index = -keys[action]
+		else:
+			event = InputEventKey.new()
+			event.physical_keycode = keys[action]
+		InputMap.action_erase_events(action)
+		InputMap.action_add_event(action, event)
 
 
 func _apply_volumes() -> void:

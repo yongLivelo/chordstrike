@@ -13,11 +13,12 @@ Open the project in Godot (tested with 4.8) and press F5, or run `godot --path .
 | Aim | Mouse: the enemy nearest to the cursor is marked, and your shots go to it |
 | Shoot C D E F G A B | Q W E R A S D |
 | Shoot a sharp | Hold Shift |
-| Chord | Space, then three notes |
-| Camera | Y switches between locked and free. Drag a free one with the middle mouse button, F brings it back to the ship |
+| Chord | F, then three notes |
+| Camera | Y switches between locked and free. Drag a free one with the middle mouse button, Space brings it back to the ship |
 | Pause | Esc |
 
 The keys keep their place on every keyboard layout, and the game shows the letters printed on yours.
+**Keys** in the menu puts any of them on another key or mouse button. If that one is taken, the two change places.
 
 **Modes.** The tutorial teaches everything in a few minutes and can't be lost. The story, *The Lost Song*,
 has eight chapters that are saved as you go. Endless mode adds notes and enemies over time and keeps a
@@ -44,7 +45,7 @@ the ones around it.
 **Combo.** Every right note adds 10% to the score of the next kills and brings in more of the music.
 A wrong note for the marked enemy ends the combo.
 
-**Chord.** Ten right notes fill the ring around the ship. Space then slows time and shows the twelve
+**Chord.** Ten right notes fill the ring around the ship. F then slows time and shows the twelve
 notes, with the ones that still lead to a chord lit up. A major, minor, diminished or augmented chord
 takes those three notes away from every enemy around you.
 
