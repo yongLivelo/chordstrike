@@ -18,7 +18,7 @@ func _ready() -> void:
 
 
 static func read_keys() -> void:
-	for action in ["shift", "chord"] + get_shoot_actions():
+	for action in ["shift", "chord", "flash"] + get_shoot_actions():
 		key_names[action] = get_key_name(action)
 
 
@@ -56,7 +56,7 @@ func light_up(note: Note) -> void:
 
 func _draw() -> void:
 	var sharp: bool = Input.is_action_pressed("shift")
-	var full_width: float = WIDE_KEY_WIDTH * 2.0 + KEY_SIZE.x * 7.0 + GAP * 8.0
+	var full_width: float = WIDE_KEY_WIDTH * 3.0 + KEY_SIZE.x * 7.0 + GAP * 9.0
 	var left: Vector2 = Vector2((size.x - full_width) / 2.0, size.y - KEY_SIZE.y)
 
 	_draw_key(left, WIDE_KEY_WIDTH, "SHARPS", key_names["shift"], Color(0.8, 0.8, 1.0), 0.5 if sharp else 0.0)
@@ -72,7 +72,17 @@ func _draw() -> void:
 	var charge: float = player.stats.chord_charge
 	var ready_glow: float = 0.35 + 0.4 * Audio.get_beat_pulse() if charge >= 1.0 else 0.0
 	_draw_key(left, WIDE_KEY_WIDTH, "CHORD", key_names["chord"], Color(1.0, 0.36, 0.92) if charge >= 1.0 else Color(0.6, 0.6, 0.85), ready_glow)
-	draw_rect(Rect2(left + Vector2(14, KEY_SIZE.y - 9), Vector2((WIDE_KEY_WIDTH - 28) * charge, 4)), Color(1.0, 0.36, 0.92))
+	_draw_meter(left, charge, Color(1.0, 0.36, 0.92))
+
+	left.x += WIDE_KEY_WIDTH + GAP
+	var wait: float = player.flash_cooldown_node.time_left
+	var gold: Color = Color(1.0, 0.85, 0.35)
+	_draw_key(left, WIDE_KEY_WIDTH, "%d" % ceilf(wait) if wait else "FLASH", key_names["flash"], Color(0.6, 0.6, 0.85) if wait else gold, 0.0)
+	_draw_meter(left, 1.0 - wait / player.flash_cooldown_node.wait_time, gold)
+
+
+func _draw_meter(at: Vector2, part: float, color: Color) -> void:
+	draw_rect(Rect2(at + Vector2(14, KEY_SIZE.y - 9), Vector2((WIDE_KEY_WIDTH - 28) * part, 4)), color)
 
 
 func _draw_key(at: Vector2, width: float, title: String, key: String, color: Color, brightness: float) -> void:

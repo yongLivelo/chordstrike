@@ -99,6 +99,12 @@ func _follow_ship(delta: float) -> void:
 	position = mouse_lean + target_lean
 
 
+## The ship has jumped that far. The picture glides after it instead of jumping too.
+func glide(jump: Vector2) -> void:
+	if not is_free:
+		mouse_lean -= jump
+
+
 func shake(amount: float) -> void:
 	if Settings.get_value("screen_shake"):
 		shake_amount = clampf(shake_amount + amount, 0.0, 1.0)

@@ -70,6 +70,20 @@ func burst(at: Vector2, color: Color, strength: float) -> void:
 	ripple(at, color, minf(strength * 0.7, 1.0))
 
 
+## A light from one place to another that is gone at once.
+func streak(from: Vector2, to: Vector2, color: Color) -> void:
+	var line: Line2D = Line2D.new()
+	line.points = [from, to]
+	line.width = 70.0
+	line.gradient = Gradient.new()
+	line.gradient.colors = [Color(color, 0.0), Color(color.lerp(Color.WHITE, 0.4), 0.9)]
+	line.material = unshaded_material
+	add_child(line)
+	var tween: Tween = line.create_tween()
+	tween.tween_property(line, "width", 0.0, 0.3).set_ease(Tween.EASE_IN)
+	tween.tween_callback(line.queue_free)
+
+
 ## Text that floats up and fades, like the points for a kill.
 func popup(at: Vector2, text: String, color: Color) -> void:
 	var label: Label = Label.new()

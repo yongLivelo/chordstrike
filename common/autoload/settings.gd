@@ -25,8 +25,9 @@ const SECTION: String = "settings"
 ## What the player can put on another key, and what the menu calls it.
 const KEY_ACTIONS: Dictionary = {
 	"shoot-c": "NOTE C", "shift": "SHARPS (HOLD)", "shoot-d": "NOTE D", "chord": "CHORD",
-	"shoot-e": "NOTE E", "free_camera": "FREE / LOCKED CAMERA", "shoot-f": "NOTE F", "center_camera": "CAMERA TO SHIP",
-	"shoot-g": "NOTE G", "grab_camera": "DRAG CAMERA (HOLD)", "shoot-a": "NOTE A", "shoot-b": "NOTE B",
+	"shoot-e": "NOTE E", "flash": "FLASH", "shoot-f": "NOTE F", "free_camera": "FREE / LOCKED CAMERA",
+	"shoot-g": "NOTE G", "center_camera": "CAMERA TO SHIP", "shoot-a": "NOTE A", "grab_camera": "DRAG CAMERA (HOLD)",
+	"shoot-b": "NOTE B",
 }
 const BEST_SCORES: Array[String] = ["best_score_easy", "best_score_normal", "best_score"]
 

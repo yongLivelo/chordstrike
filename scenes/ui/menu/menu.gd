@@ -110,7 +110,8 @@ func _show_keys() -> void:
 		(key_list_node.get_node(action) as Button).text = "%s :  %s" % [Settings.KEY_ACTIONS[action], key_name]
 	note_keys_label_node.text = " ".join(NoteKeys.get_shoot_actions().map(NoteKeys.get_key_name))
 	($Controls/Sharps/Key as Label).text = "HOLD %s" % NoteKeys.get_key_name("shift")
-	($Controls/Chord/Key as Label).text = "%s, THEN 3 NOTES" % NoteKeys.get_key_name("chord")
+	($Controls/Chord/Key as Label).text = "KEY %s, THEN 3 NOTES" % NoteKeys.get_key_name("chord")
+	($Controls/Flash/Key as Label).text = "KEY %s" % NoteKeys.get_key_name("flash")
 
 
 func _unhandled_input(event: InputEvent) -> void:

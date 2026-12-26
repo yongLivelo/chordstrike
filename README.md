@@ -13,7 +13,8 @@ Open the project in Godot (tested with 4.8) and press F5, or run `godot --path .
 | Aim | Mouse: the enemy nearest to the cursor is marked, and your shots go to it |
 | Shoot C D E F G A B | Q W E R A S D |
 | Shoot a sharp | Hold Shift |
-| Chord | F, then three notes |
+| Chord | C, then three notes |
+| Flash | F jumps toward the mouse, again after 10 seconds |
 | Camera | Y switches between locked and free. Drag a free one with the middle mouse button, Space brings it back to the ship |
 | Pause | Esc |
 
@@ -45,7 +46,7 @@ the ones around it.
 **Combo.** Every right note adds 10% to the score of the next kills and brings in more of the music.
 A wrong note for the marked enemy ends the combo.
 
-**Chord.** Ten right notes fill the ring around the ship. F then slows time and shows the twelve
+**Chord.** Ten right notes fill the ring around the ship. The key C then slows time and shows the twelve
 notes, with the ones that still lead to a chord lit up. A major, minor, diminished or augmented chord
 takes those three notes away from every enemy around you.
 

@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -1137,7 +1137,7 @@ func _test_free_camera() -> void:
 func _test_keys() -> void:
 	var menu: Node = level.find_child("Menu", true, false)
 	var list: Node = menu.key_list_node
-	_check(Settings.get_key("chord") == KEY_F and Settings.get_key("center_camera") == KEY_SPACE, "the keys to start with")
+	_check(Settings.get_key("chord") == KEY_C and Settings.get_key("flash") == KEY_F and Settings.get_key("center_camera") == KEY_SPACE, "the keys to start with")
 	menu._open(Menu.screen.PAUSE)
 	menu._on_keys_pressed()
 	list.get_node("chord").pressed.emit()
@@ -1146,8 +1146,8 @@ func _test_keys() -> void:
 	event.pressed = true
 	event.physical_keycode = KEY_Q
 	menu._input(event)
-	_check(Settings.get_key("chord") == KEY_Q and Settings.get_key("shoot-c") == KEY_F, "a key that is taken changes places")
-	_check(list.get_node("chord").text.ends_with("Q") and NoteKeys.get_note_key(Note.new(Note.tone.C)) == "F", "and the menu and the game show it")
+	_check(Settings.get_key("chord") == KEY_Q and Settings.get_key("shoot-c") == KEY_C, "a key that is taken changes places")
+	_check(list.get_node("chord").text.ends_with("Q") and NoteKeys.get_note_key(Note.new(Note.tone.C)) == "C", "and the menu and the game show it")
 	list.get_node("grab_camera").pressed.emit()
 	var button: InputEventMouseButton = InputEventMouseButton.new()
 	button.pressed = true
@@ -1168,4 +1168,48 @@ func _test_keys() -> void:
 	_check(player.chord_open, "and the chord opens with it")
 	player._close_chord()
 	menu._on_reset_keys_pressed()
-	_check(Settings.get_key("chord") == KEY_F and Settings.get_key("shoot-c") == KEY_Q and Settings.get_key("grab_camera") == -MOUSE_BUTTON_MIDDLE, "reset brings the first ones back")
+	_check(Settings.get_key("chord") == KEY_C and Settings.get_key("shoot-c") == KEY_Q and Settings.get_key("grab_camera") == -MOUSE_BUTTON_MIDDLE, "reset brings the first ones back")
+
+
+func _flash() -> void:
+	_hold_key("flash", true)
+	_hold_key("flash", false)
+
+
+func _test_flash() -> void:
+	await _point_at(Vector2(900, 0))
+	_click()
+	_flash()
+	_check(player.position.distance_to(Vector2(600, 0)) < 5.0, "the ship jumps toward the mouse, as far as it can")
+	await get_tree().process_frame
+	_check(player.camera_node.get_screen_center_position().x < 350.0, "the picture glides after it")
+	await _seconds(1.0)
+	_check(player.camera_node.get_screen_center_position().distance_to(player.position) < 5.0, "and is there soon")
+	_check(player.position.distance_to(Vector2(600, 0)) < 5.0, "the place it was flying to is forgotten")
+	await _point_at(Vector2(300, 120))
+	_flash()
+	_check(player.position.distance_to(Vector2(600, 0)) < 5.0, "no second jump right after the first")
+	player.flash_cooldown_node.stop()
+	_flash()
+	_check(player.position.distance_to(Vector2(300, 120)) < 5.0, "a mouse that is nearer is where it lands")
+
+	player.position = Vector2(1500, 0)
+	player.nav_agent_node.target_position = player.position
+	await _seconds(1.0)
+	player.flash_cooldown_node.stop()
+	await _point_at(Vector2(1800, 0))
+	_flash()
+	_check(is_equal_approx(player.position.x, Arena.HALF_SIZE.x), "never out of the arena")
+
+	var director: Node = level.get_node("Director")
+	var lesson: Dictionary = {"done": false}
+	var teach: Callable = func() -> void:
+		await director._teach_flash()
+		lesson.done = true
+	teach.call()
+	director.ticked.emit(1.0)
+	_check(not lesson.done and player.flash_cooldown_node.is_stopped(), "the lesson waits for a flash, which is ready")
+	_flash()
+	for i in 3:
+		director.ticked.emit(1.0)
+	_check(lesson.done, "and goes on after it")

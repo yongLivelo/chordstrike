@@ -18,9 +18,11 @@ const CHORD_TIME_SCALE: float = 0.22
 ## Real seconds a full meter lasts while choosing a chord.
 const CHORD_SECONDS: float = 6.0
 const DAMAGE_PUSH_RADIUS: float = 420.0
+const FLASH_DISTANCE: float = 600.0
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var cooldown_node: Timer = $Cooldown
+@onready var flash_cooldown_node: Timer = $FlashCooldown
 @onready var invincibility_node: Timer = $Invincibility
 @onready var animation_player_node: AnimationPlayer = $AnimationPlayer
 @onready var ship_node: Node2D = $Ship
@@ -74,6 +76,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_chord()
 		else:
 			_open_chord()
+
+	if event.is_action_pressed("flash"):
+		_flash()
 
 	for note in Note.all_natural_tones():
 		if event.is_action_pressed("shoot-" + note.get_note_tone()):
@@ -132,6 +137,24 @@ func get_way() -> PackedVector2Array:
 	var way: PackedVector2Array = [global_position]
 	way.append_array(nav_agent_node.get_current_navigation_path().slice(nav_agent_node.get_current_navigation_path_index()))
 	return way
+
+
+## A jump toward the cursor, through everything on the way. A cursor that is near enough is where it ends.
+func _flash() -> void:
+	if not flash_cooldown_node.is_stopped():
+		Audio.play("sfx/ui_move", 0.6)
+		return
+	flash_cooldown_node.start()
+	var start: Vector2 = global_position
+	var jump: Vector2 = (Pointer.get_world_position() - start).limit_length(FLASH_DISTANCE)
+	global_position = (start + jump).clamp(-Arena.HALF_SIZE, Arena.HALF_SIZE)
+	# As after a shot, a place that was only clicked is forgotten, and a held button moves the ship on.
+	nav_agent_node.target_position = global_position
+	camera_node.glide(global_position - start)
+	Audio.play("sfx/chord_open", 1.8)
+	get_tree().call_group("arena", "burst", start, ship_node.color, 0.6)
+	get_tree().call_group("arena", "streak", start, global_position, ship_node.color)
+	get_tree().call_group("arena", "ripple", global_position, Color.WHITE, 0.8)
 
 
 func _shoot_queued_note() -> void:
@@ -286,5 +309,5 @@ func _on_chord_charge_change(charge: float) -> void:
 		Audio.play("sfx/chord_ready")
 		if not chord_introduced:
 			chord_introduced = true
-			get_tree().call_group("hud", "show_banner", "CHORD READY", "Press %s, then play three notes" % NoteKeys.get_key_name("chord").capitalize())
+			get_tree().call_group("hud", "show_banner", "CHORD READY", "Press the key %s, then play three notes" % NoteKeys.get_key_name("chord").capitalize())
 	ship_node.charge = charge

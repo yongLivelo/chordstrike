@@ -181,7 +181,7 @@ func _open_chord(enemies: Array) -> void:
 			if count > most:
 				most = count
 				chord = Note.from_tones(tones)
-	_press_key(KEY_F)
+	_press_key(KEY_C)
 	busy = hands.read + hands.next
 
 

@@ -72,7 +72,7 @@ func _remove_note(index: int) -> void:
 		if is_final():
 			player.stats.chord_charge = 1.0
 			var keys: String = "  ".join(notes.map(NoteKeys.get_note_key))
-			get_tree().call_group("hud", "show_banner", "ONE LAST CHORD", "Press %s, then  %s" % [NoteKeys.get_key_name("chord").capitalize(), keys])
+			get_tree().call_group("hud", "show_banner", "ONE LAST CHORD", "Press the key %s, then  %s" % [NoteKeys.get_key_name("chord").capitalize(), keys])
 
 
 func _draw() -> void:

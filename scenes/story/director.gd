@@ -186,6 +186,7 @@ func _play_tutorial() -> void:
 	await _fight("REST", "Notes can't touch it. Stay close and play nothing until it fades.", "rest", [[T.C], [T.C]])
 	await _fight("CRESCENDO", "It gets bigger, faster and tougher the longer it lives. Hit it early.", "crescendo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
 	await _teach_kiting()
+	await _teach_flash()
 
 	hud.show_task("")
 	Settings.set_value("tutorial_done", true)
@@ -205,6 +206,16 @@ func _teach_kiting() -> void:
 		await ticked
 
 
+func _teach_flash() -> void:
+	var cooldown: Timer = player.flash_cooldown_node
+	hud.show_task("FLASH", "For when they are too close: the key %s makes the ship jump toward the mouse. It works again after %d seconds." % [NoteKeys.get_key_name("flash").capitalize(), cooldown.wait_time])
+	# Also for those who have found it on their own.
+	cooldown.stop()
+	while cooldown.is_stopped():
+		await ticked
+	await _wait(0.5)
+
+
 ## One enemy after the other, until all are beaten.
 func _fight(title: String, hint: String, kind: String, tones_in_turn: Array) -> void:
 	hud.show_task(title, hint)
@@ -217,7 +228,7 @@ func _fight(title: String, hint: String, kind: String, tones_in_turn: Array) -> 
 func _teach_chord() -> void:
 	var T: Dictionary = Note.tone
 	var keys: String = ", ".join(Note.from_tones([T.C, T.E, T.G]).map(NoteKeys.get_note_key))
-	hud.show_task("CHORD", "Ten right notes fill the ring around you. It is full now: press %s, then %s for C, E and G." % [NoteKeys.get_key_name("chord").capitalize(), keys])
+	hud.show_task("CHORD", "Ten right notes fill the ring around you. It is full now: press the key %s, then %s for C, E and G." % [NoteKeys.get_key_name("chord").capitalize(), keys])
 	# Near a wall the first two come from the same side. In one spot they would push each other out of the arena.
 	for offset in [Vector2(480, -200), Vector2(-640, -200), Vector2(0, 330)]:
 		generator.spawn_lesson("triad", [T.C, T.E, T.G], offset)

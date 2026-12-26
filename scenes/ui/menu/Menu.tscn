@@ -214,7 +214,23 @@ horizontal_alignment = 1
 [node name="Key" type="Label" parent="Controls/Chord" unique_id=216680768]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "F, THEN 3 NOTES"
+text = "KEY C, THEN 3 NOTES"
+horizontal_alignment = 1
+
+[node name="Flash" type="VBoxContainer" parent="Controls"]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Controls/Flash"]
+modulate = Color(1, 0.36, 0.92, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "FLASH"
+horizontal_alignment = 1
+
+[node name="Key" type="Label" parent="Controls/Flash"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "KEY F"
 horizontal_alignment = 1
 
 [node name="Settings" type="CenterContainer" parent="." unique_id=1782575677]
@@ -566,7 +582,7 @@ custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
 
-[node name="free_camera" type="Button" parent="Keys/Panel/List/Buttons"]
+[node name="flash" type="Button" parent="Keys/Panel/List/Buttons"]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
@@ -576,7 +592,7 @@ custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
 
-[node name="center_camera" type="Button" parent="Keys/Panel/List/Buttons"]
+[node name="free_camera" type="Button" parent="Keys/Panel/List/Buttons"]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
@@ -586,7 +602,7 @@ custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
 
-[node name="grab_camera" type="Button" parent="Keys/Panel/List/Buttons"]
+[node name="center_camera" type="Button" parent="Keys/Panel/List/Buttons"]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
@@ -596,13 +612,18 @@ custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
 
-[node name="Reset" type="Button" parent="Keys/Panel/List/Buttons"]
-text = "RESET ALL"
+[node name="grab_camera" type="Button" parent="Keys/Panel/List/Buttons"]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
 
 [node name="shoot-b" type="Button" parent="Keys/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Reset" type="Button" parent="Keys/Panel/List/Buttons"]
+text = "RESET ALL"
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
