@@ -5,6 +5,12 @@
 [ext_resource type="Script" uid="uid://cgygatrq5gr1f" path="res://scenes/ui/hud/note_keys.gd" id="3_keys"]
 [ext_resource type="Theme" uid="uid://b24uv2ghutf2q" path="res://common/theme.tres" id="4_theme"]
 [ext_resource type="Script" path="res://scenes/ui/hud/minimap.gd" id="5_minimap"]
+[ext_resource type="Script" path="res://scenes/ui/hud/transition.gd" id="6_transition"]
+[ext_resource type="Shader" path="res://scenes/ui/hud/tunnel.gdshader" id="7_tunnel"]
+[ext_resource type="Script" path="res://scenes/player/ship.gd" id="8_ship"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tunnel"]
+shader = ExtResource("7_tunnel")
 
 [sub_resource type="Gradient" id="Gradient_damage"]
 offsets = PackedFloat32Array(0.66, 1)
@@ -227,6 +233,33 @@ modulate = Color(1, 0.36, 0.92, 1)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 horizontal_alignment = 2
+
+[node name="Transition" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("6_transition")
+
+[node name="Tunnel" type="ColorRect" parent="Transition"]
+visible = false
+show_behind_parent = true
+material = SubResource("ShaderMaterial_tunnel")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.42, 0.36, 1, 1)
+
+[node name="Ship" type="Node2D" parent="Transition"]
+visible = false
+script = ExtResource("8_ship")
 
 [node name="Fade" type="ColorRect" parent="."]
 anchors_preset = 15

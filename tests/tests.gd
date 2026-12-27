@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -481,7 +481,11 @@ func _test_best_score() -> void:
 func _next_in(generator: Path2D) -> Array:
 	generator._physics_process(0.0)
 	if not generator.is_practising:
+		var stage: int = generator.stage
 		generator._on_timer_timeout()
+		if generator.stage != stage:
+			# The flight to a new stage comes first.
+			generator._on_timer_timeout()
 	return get_tree().get_nodes_in_group("enemies")
 
 
@@ -1229,3 +1233,44 @@ func _test_spread() -> void:
 			if other != enemy:
 				closest = minf(closest, enemy.position.distance_to(other.position))
 	_check(closest > 105.0, "a cluttered group spreads out, the closest two are %d apart" % closest)
+
+
+func _test_stages() -> void:
+	var generator: Path2D = player.get_node("Path2D")
+	var transition: Control = level.get_node("Hud").transition_node
+	var arena: Arena = level.get_node("Arena")
+	var first_color: Color = arena.floor_material.get_shader_parameter("line_color")
+	generator.start_endless()
+	generator._physics_process(0.0)
+	generator._on_timer_timeout()
+	await _seconds(0.2)
+	_check(generator._count_enemies() == 0 and transition.tunnel_node.visible, "a stage begins with the flight there")
+	_check(not player.ship_node.visible, "with one ship, not two")
+	await _seconds(transition.CLOSE_SECONDS + 0.1)
+	_check(transition.title == "STAGE 1" and generator._count_enemies() == 0, "with its number, and nothing comes meanwhile")
+	await _seconds(transition.FLIGHT_SECONDS - transition.CLOSE_SECONDS)
+	_check(not transition.tunnel_node.visible and generator.is_practising, "after it the practice starts by itself")
+	_check(arena.floor_material.get_shader_parameter("line_color").is_equal_approx(first_color), "the first stage keeps the color")
+	get_tree().call_group("enemies", "free")
+	generator.stop()
+	generator.next_step = 2
+	generator.waiting.assign([generator.TIMELINE[1]])
+	generator._on_timer_timeout()
+	await _seconds(transition.CLOSE_SECONDS + 0.3)
+	_check(transition.title == "STAGE 2" and not arena.floor_material.get_shader_parameter("line_color").is_equal_approx(first_color), "and the second brings another one")
+	generator.stop()
+	await _seconds(2.5)
+	_check(not transition.title and not transition.tunnel_node.visible, "and leaves nothing on the screen")
+	_check(player.ship_node.visible, "but the ship")
+	await _load_level()
+	_check(level.get_node("Arena").floor_material.get_shader_parameter("line_color").is_equal_approx(first_color), "a new run starts in the first color again")
+
+
+func _test_chapter_transition() -> void:
+	var transition: Control = level.get_node("Hud").transition_node
+	level.get_node("Director")._play_chapter(Story.CHAPTERS[0])
+	_check(transition.tunnel_node.visible and transition.hole == 0.0, "a chapter begins inside the tunnel")
+	await _seconds(transition.RUSH_SECONDS + 0.1)
+	_check(transition.title == "CHAPTER 1", "and its title comes at once")
+	await _seconds(2.1)
+	_check(not transition.tunnel_node.visible and not transition.title, "which is gone before the story is told")

@@ -22,6 +22,7 @@ const LETTERS_PER_SECOND: float = 55.0
 @onready var dialog_text_node: Label = $Control/Dialog/List/Text
 @onready var dialog_key_node: Label = $Control/Dialog/List/Key
 @onready var fade_node: ColorRect = $Fade
+@onready var transition_node: Control = $Transition
 
 var stats: PlayerStats
 var shows_multiplier: bool = true
@@ -186,6 +187,11 @@ func _input(event: InputEvent) -> void:
 		dialog_text_node.visible_ratio = 1.0
 	else:
 		dialog_advanced.emit()
+
+
+## To the next stage of the endless mode. Stages count from 0.
+func fly_to_stage(stage: int, title: String) -> void:
+	transition_node.fly(stage, "STAGE %d" % (stage + 1), title)
 
 
 ## To black with 1, back from it with 0.

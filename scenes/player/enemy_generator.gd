@@ -13,18 +13,19 @@ const SCENES: Dictionary = {
 	"crescendo": preload("res://scenes/enemies/enemy_crescendo/EnemyCrescendo.tscn"),
 	"silence": preload("res://scenes/enemies/enemy_silence/EnemySilence.tscn"),
 }
+const Transition = preload("res://scenes/ui/hud/transition.gd")
 const T: Dictionary = Note.tone
 const SHARPS: Array = [T.CS, T.DS, T.FS, T.GS, T.AS, T.C2]
-## What the endless mode adds, and when. Every step starts with a practice.
+## What the endless mode adds, and when. Every step is a stage: a flight there, then a practice.
 const TIMELINE: Array[Dictionary] = [
-	{"from": 0.0, "tones": [T.C, T.D, T.E]},
-	{"from": 20.0, "tones": [T.F, T.G]},
-	{"from": 42.0, "tones": [T.A, T.B]},
-	{"from": 64.0, "kind": "tremolo", "weight": 4.0},
-	{"from": 90.0, "kind": "triad", "weight": 4.0},
-	{"from": 120.0, "kind": "rest", "weight": 1.5},
-	{"from": 150.0, "tones": SHARPS},
-	{"from": 185.0, "kind": "crescendo", "weight": 3.0},
+	{"from": 0.0, "title": "THREE NOTES. HOW HARD CAN IT BE?", "tones": [T.C, T.D, T.E]},
+	{"from": 20.0, "title": "MORE NOTES, MORE PROBLEMS", "tones": [T.F, T.G]},
+	{"from": 42.0, "title": "THE WHOLE SCALE WANTS YOU DEAD", "tones": [T.A, T.B]},
+	{"from": 64.0, "title": "WHY IS IT SHAKING?", "kind": "tremolo", "weight": 4.0},
+	{"from": 90.0, "title": "THEY BROUGHT FRIENDS", "kind": "triad", "weight": 4.0},
+	{"from": 120.0, "title": "SHHH. IT HEARS YOU.", "kind": "rest", "weight": 1.5},
+	{"from": 150.0, "title": "THE BLACK KEYS FOUND YOU", "tones": SHARPS},
+	{"from": 185.0, "title": "EVERYTHING. LOUDER.", "kind": "crescendo", "weight": 3.0},
 ]
 ## By difficulty: how fast the timeline goes, how fast enemies move, and how long the wait between groups is.
 ## The speeds, the ship's own and the stop after a shot (its cooldown) belong together: whoever walks between two
@@ -42,6 +43,8 @@ const MAX_SPEED_UP: float = 1.8
 const GROUP_SIZE: int = 3
 const SECONDS_PER_EXTRA_ENEMY: float = 70.0
 const SHORTEST_WAIT: float = 0.8
+## The last kill of a stage leads straight into the flight to the next one.
+const STAGE_WAIT: float = 0.25
 ## How far the others in a group are from the first, as a share of the way around the screen.
 const GROUP_SPREAD: float = 0.05
 const PRACTICE_SPEED: int = 90
@@ -70,6 +73,8 @@ var is_endless: bool = false
 ## Position on the timeline, in seconds at normal difficulty.
 var elapsed: float = 0.0
 var next_step: int = 0
+## How many stages have been flown to.
+var stage: int = 0
 ## Weight of each kind that can appear, and what notes are picked from.
 var kinds: Dictionary = {}
 var tones: Array = []
@@ -125,8 +130,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		_look_for_news(delta * difficulty.pace)
 	# Whoever clears the field quickly is not left waiting in front of an empty screen.
-	if _count_enemies() <= (0 if waiting else _get_extra_enemies()) and enemy_generator_timer_node.time_left > SHORTEST_WAIT:
-		enemy_generator_timer_node.start(SHORTEST_WAIT)
+	var shortest: float = STAGE_WAIT if _is_stage_next() else SHORTEST_WAIT
+	if _count_enemies() <= (0 if waiting else _get_extra_enemies()) and enemy_generator_timer_node.time_left > shortest:
+		enemy_generator_timer_node.start(shortest)
 
 
 func _look_for_news(delta: float) -> void:
@@ -148,7 +154,10 @@ func _on_timer_timeout() -> void:
 		return
 	if waiting:
 		if _count_enemies() == 0 and player.stats.health:
-			_practise_step(waiting.pop_front())
+			if _is_stage_next():
+				_fly_to_stage()
+			else:
+				_practise_step(waiting.pop_front())
 			return
 		if held_back < LONGEST_HOLD:
 			enemy_generator_timer_node.start(SHORTEST_WAIT)
@@ -158,6 +167,18 @@ func _on_timer_timeout() -> void:
 		if _count_enemies() < max_enemies:
 			var kind: String = _pick_kind()
 			spawn(kind, known_chords.pick_random() if kind == "triad" else tones)
+
+
+func _is_stage_next() -> bool:
+	return is_endless and stage < next_step
+
+
+## The practice comes after the flight. Until then nothing else goes on.
+func _fly_to_stage() -> void:
+	get_tree().call_group("hud", "fly_to_stage", stage, waiting[0].title)
+	stage = next_step
+	set_physics_process(false)
+	enemy_generator_timer_node.start(Transition.FLIGHT_SECONDS)
 
 
 func _get_extra_enemies() -> int:

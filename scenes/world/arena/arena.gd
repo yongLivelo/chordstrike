@@ -10,6 +10,9 @@ const MARGIN: float = 640.0
 ## Same as in floor.gdshader.
 const MAX_RIPPLES: int = 16
 const RIPPLE_SECONDS: float = 1.4
+## Every stage turns these colors of the floor that much further around the color wheel.
+const STAGE_COLORS: Array[String] = ["ground_color", "line_color", "wall_color"]
+const HUE_PER_STAGE: float = 0.14
 
 @export var floor_material: ShaderMaterial
 @export var popup_settings: LabelSettings
@@ -19,11 +22,17 @@ const RIPPLE_SECONDS: float = 1.4
 var ripples: PackedVector4Array = []
 var ripple_colors: PackedColorArray = []
 var next_ripple: int = 0
+## As they are in the first stage.
+var first_colors: Dictionary = {}
 
 
 func _ready() -> void:
 	ripples.resize(MAX_RIPPLES)
 	ripple_colors.resize(MAX_RIPPLES)
+	# The next run gets the same material again, and has to find it in its first colors.
+	floor_material = floor_material.duplicate()
+	for color_name in STAGE_COLORS:
+		first_colors[color_name] = floor_material.get_shader_parameter(color_name)
 	floor_material.set_shader_parameter("half_size", HALF_SIZE)
 	var corner: Vector2 = -HALF_SIZE - Vector2.ONE * MARGIN
 	var tiles: Vector2i = Vector2i((-corner * 2.0 / TILE_SIZE).ceil())
@@ -37,6 +46,16 @@ func _ready() -> void:
 			tile.z_index = -100
 			add_child(tile)
 	apply_graphics()
+
+
+static func get_stage_color(color: Color, stage: int) -> Color:
+	return Color.from_hsv(fposmod(color.h + stage * HUE_PER_STAGE, 1.0), color.s, color.v)
+
+
+## Stages count from 0.
+func set_stage(stage: int) -> void:
+	for color_name in STAGE_COLORS:
+		floor_material.set_shader_parameter(color_name, get_stage_color(first_colors[color_name], stage))
 
 
 func apply_graphics() -> void:

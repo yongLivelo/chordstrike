@@ -58,7 +58,10 @@ func _say(lines: Array) -> void:
 
 ## Leaves the level: to the next chapter, or to the title.
 func _leave(skip_title: bool) -> void:
-	await hud.fade(1.0)
+	if skip_title:
+		await hud.transition_node.close()
+	else:
+		await hud.fade(1.0)
 	preload("res://scenes/ui/menu/menu.gd").skip_title = skip_title
 	get_tree().reload_current_scene()
 
@@ -66,8 +69,7 @@ func _leave(skip_title: bool) -> void:
 func _play_chapter(data: Dictionary) -> void:
 	Audio.allowed_layers = data.layers
 	darkness_node.color = Color(darkness_node.color * data.darkness, 1.0)
-	hud.fade(0.0)
-	hud.show_banner("CHAPTER %d" % (chapter + 1), data.title)
+	hud.transition_node.arrive(chapter, "CHAPTER %d" % (chapter + 1), data.title)
 	await _wait(2.5)
 	await _say(data.intro)
 
@@ -89,6 +91,8 @@ func _play_chapter(data: Dictionary) -> void:
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	var is_last: bool = chapter == Story.CHAPTERS.size() - 1
+	if not is_last:
+		hud.transition_node.slam("CHAPTER CLEAR")
 	# Another window of the game may have come further since.
 	Settings.config.load(Settings.path)
 	Settings.set_value("story_chapter", maxi(Settings.get_value("story_chapter"), chapter + 1))

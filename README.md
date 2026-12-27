@@ -25,6 +25,10 @@ The keys keep their place on every keyboard layout, and the game shows the lette
 has eight chapters that are saved as you go. Endless mode adds notes and enemies over time and keeps a
 best score for each difficulty.
 
+**Stages.** Endless mode has eight, one for everything that is new. Between two of them, and between the chapters of the
+story, the ship flies through a tunnel of sheet music and comes out in an arena of another color.
+The mouse steers it there, and the notes you play light up the walls.
+
 **Practice.** Whatever is new comes alone first: two or three slow enemies, one after the other, that can't hurt you,
 with the name and the keys on the screen until you are done. Then the horde brings it too. It holds back until you have
 cleared the field, but only for a few seconds. In endless mode a new chord is practised about every minute, and triads
@@ -78,5 +82,5 @@ On a fresh clone, run `godot --headless --import` once.
   in about two minutes. It stands still, only runs away, or kites, and kiting has to last the longest by far
 - **Sound effects and music:** `python3 tools/make_audio.py` rebuilds them all (needs numpy and ffmpeg)
 - **A new enemy:** extend `EnemyNote`, choose its notes in `_pick_notes()`, and add its scene to
-  `SCENES` and a step to `TIMELINE` in `scenes/player/enemy_generator.gd`, which also gives it its practice
+  `SCENES` and a step with the title of its stage to `TIMELINE` in `scenes/player/enemy_generator.gd`, which also gives it its practice
 - **The story:** text, goals and enemies of every chapter are in `scenes/story/story.gd`
