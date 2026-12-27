@@ -7,6 +7,8 @@ enum screen {
 	GAME_OVER,
 }
 const Director = preload("res://scenes/story/director.gd")
+const Bosses = preload("res://scenes/story/bosses.gd")
+const BEATEN_COLOR: Color = Color(0.4, 1.0, 0.75)
 const GAME_OVER_DELAY: float = 1.3
 ## On the title the gap leaves room for the ship, which is in the middle of the screen.
 const TITLE_GAP: float = 220.0
@@ -22,6 +24,8 @@ const LEVEL_NAMES: Dictionary = {
 
 ## Set by a restart, so the next run starts at once instead of at the title.
 static var skip_title: bool = false
+## Set after a boss, so the next one can be chosen at once.
+static var opens_bosses: bool = false
 
 @onready var player: Player = get_tree().get_first_node_in_group("players") as Player
 @onready var main_node: Control = $Main
@@ -34,6 +38,7 @@ static var skip_title: bool = false
 @onready var resume_node: Button = $Main/List/Buttons/Resume
 @onready var restart_node: Button = $Main/List/Buttons/Restart
 @onready var story_node: Button = $Main/List/Buttons/Story
+@onready var bosses_button_node: Button = $Main/List/Buttons/Bosses
 @onready var endless_node: Button = $Main/List/Buttons/Endless
 @onready var tutorial_node: Button = $Main/List/Buttons/Tutorial
 @onready var main_menu_node: Button = $Main/List/Buttons/MainMenu
@@ -46,6 +51,8 @@ static var skip_title: bool = false
 @onready var camera_node: Slider = settings_list_node.find_child("Camera")
 @onready var chapters_node: Control = $Chapters
 @onready var chapter_list_node: Control = $Chapters/Panel/List/Buttons
+@onready var bosses_node: Control = $Bosses
+@onready var boss_list_node: Control = $Bosses/Panel/List/Buttons
 @onready var keys_node: Control = $Keys
 @onready var key_list_node: Control = $Keys/Panel/List/Buttons
 
@@ -58,6 +65,7 @@ var waiting_action: String = ""
 func _ready() -> void:
 	player.died.connect(_on_player_died)
 	_setup_chapters()
+	_setup_bosses()
 	for button in find_children("*", "BaseButton"):
 		button.gui_input.connect(_on_button_gui_input.bind(button))
 		button.focus_entered.connect(Audio.play.bind("sfx/ui_move"))
@@ -74,6 +82,9 @@ func _ready() -> void:
 		director.start()
 	else:
 		_open(screen.TITLE)
+		if opens_bosses:
+			opens_bosses = false
+			_on_bosses_pressed()
 
 
 func _notification(what: int) -> void:
@@ -117,7 +128,7 @@ func _show_keys() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("pause"):
 		return
-	if settings_node.visible or chapters_node.visible or keys_node.visible:
+	if settings_node.visible or chapters_node.visible or bosses_node.visible or keys_node.visible:
 		_show_main()
 	elif visible and current == screen.PAUSE:
 		_close()
@@ -138,7 +149,7 @@ func _open(which: screen) -> void:
 	dim_node.color.a = 0.25 if which == screen.TITLE else 0.72
 	buttons_node.custom_minimum_size.x = TITLE_WIDTH if which == screen.TITLE else BUTTON_WIDTH
 	resume_node.visible = which == screen.PAUSE
-	for button in [story_node, endless_node, tutorial_node]:
+	for button in [story_node, bosses_button_node, endless_node, tutorial_node]:
 		button.visible = which == screen.TITLE
 	restart_node.visible = which != screen.TITLE
 	restart_node.text = "PLAY AGAIN" if which == screen.GAME_OVER else "RESTART"
@@ -164,6 +175,7 @@ func _close() -> void:
 func _show_main() -> void:
 	settings_node.hide()
 	chapters_node.hide()
+	bosses_node.hide()
 	keys_node.hide()
 	main_node.show()
 	controls_node.visible = current != screen.GAME_OVER
@@ -191,6 +203,22 @@ func _setup_chapters() -> void:
 		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
 		button.text = "%d   %s" % [i + 1, "?" if button.disabled else Story.CHAPTERS[i].title]
 		button.pressed.connect(_start.bind(Director.mode.STORY, i))
+
+
+## All of them are open from the start, and those that are beaten are marked.
+func _setup_bosses() -> void:
+	var beaten: Array = Settings.get_value("bosses_beaten")
+	var count: int = 0
+	for i in Bosses.LIST.size():
+		var button: Button = boss_list_node.get_child(i)
+		var title: String = Bosses.LIST[i].title
+		button.text = "%d   %s" % [i + 1, title]
+		if title in beaten:
+			count += 1
+			button.text += "  *"
+			button.add_theme_color_override("font_color", BEATEN_COLOR)
+		button.pressed.connect(_start.bind(Director.mode.BOSS, i))
+	($Bosses/Panel/List/Beaten as Label).text = "%d OF %d BEATEN" % [count, Bosses.LIST.size()]
 
 
 func _start(which: Director.mode, chapter: int = 0) -> void:
@@ -273,6 +301,8 @@ func _on_player_died() -> void:
 	var lines: PackedStringArray = []
 	if Director.current_mode == Director.mode.STORY:
 		subtitle_node.text = Story.CHAPTERS[Director.chapter].title
+	elif Director.current_mode == Director.mode.BOSS:
+		subtitle_node.text = Bosses.LIST[Director.chapter].title
 	else:
 		subtitle_node.text = "SCORE  %d" % stats.score
 		lines.append("NEW BEST!" if _save_best() else "BEST  %d" % Settings.get_value(_get_best_key()))
@@ -292,6 +322,14 @@ func _on_story_pressed() -> void:
 	_show_panel(chapters_node)
 	var reached: int = clampi(Settings.get_value("story_chapter"), 0, Story.CHAPTERS.size() - 1)
 	(chapter_list_node.get_child(reached) as Button).grab_focus()
+
+
+## The first that is not beaten yet is highlighted.
+func _on_bosses_pressed() -> void:
+	_show_panel(bosses_node)
+	var beaten: Array = Settings.get_value("bosses_beaten")
+	var next: int = Bosses.LIST.find_custom(func(piece: Dictionary) -> bool: return piece.title not in beaten)
+	(boss_list_node.get_child(maxi(next, 0)) as Button).grab_focus()
 
 
 func _on_endless_pressed() -> void:

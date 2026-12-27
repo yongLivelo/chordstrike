@@ -1,19 +1,20 @@
 extends Node
-## Runs what happens in the level: the endless mode, a chapter of the story, or the tutorial.
+## Runs what happens in the level: the endless mode, a chapter of the story, a boss, or the tutorial.
 ## The menu picks one, reloads the level and calls start().
 
 enum mode {
 	ENDLESS,
 	STORY,
 	TUTORIAL,
+	BOSS,
 }
 const GoalRing = preload("res://scenes/story/goal_ring.gd")
 const EnemyGenerator = preload("res://scenes/player/enemy_generator.gd")
 const Hud = preload("res://scenes/ui/hud/hud.gd")
+const Bosses = preload("res://scenes/story/bosses.gd")
+const EnemyPiece = preload("res://scenes/enemies/enemy_piece/enemy_piece.gd")
 const MELODY_SECONDS: float = 0.42
-## For the pieces of the bosses: every phrase rushes to its last note, and that one is held.
-const PIECE_SECONDS: float = 0.17
-const PIECE_HOLD_SECONDS: float = 0.85
+## A boss falls apart at most this far from the ship, so it can be seen.
 const FALL_DISTANCE: float = 400.0
 
 ## Every frame of play. Waiting on this instead of the tree's own signals stops with the pause and with the level.
@@ -21,6 +22,7 @@ signal ticked(delta: float)
 
 ## Kept while the level is reloaded.
 static var current_mode: mode = mode.ENDLESS
+## Which chapter, or which boss.
 static var chapter: int = 0
 
 @onready var player: Player = get_tree().get_first_node_in_group("players") as Player
@@ -30,7 +32,6 @@ static var chapter: int = 0
 
 ## How far the goal of the chapter is.
 var progress: float = 0.0
-## Where the boss of the chapter was beaten, or as near to that as the screen shows.
 var fell_at: Vector2
 
 
@@ -40,7 +41,7 @@ func _process(delta: float) -> void:
 
 func start() -> void:
 	Audio.allowed_layers = Audio.LAYERS.size()
-	hud.show_scores(current_mode == mode.ENDLESS, current_mode != mode.STORY)
+	hud.show_scores(current_mode == mode.ENDLESS, current_mode not in [mode.STORY, mode.BOSS])
 	match current_mode:
 		mode.ENDLESS:
 			generator.start_endless()
@@ -48,6 +49,8 @@ func start() -> void:
 			_play_chapter(Story.CHAPTERS[chapter])
 		mode.TUTORIAL:
 			_play_tutorial()
+		mode.BOSS:
+			_play_boss(Bosses.LIST[chapter])
 
 
 func _wait(seconds: float) -> void:
@@ -97,14 +100,13 @@ func _play_chapter(data: Dictionary) -> void:
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	var is_last: bool = chapter == Story.CHAPTERS.size() - 1
-	var is_ending: bool = data.has("ending")
-	if not is_ending:
+	if not is_last:
 		hud.transition_node.slam("CHAPTER CLEAR")
 	# Another window of the game may have come further since.
 	Settings.config.load(Settings.path)
 	Settings.set_value("story_chapter", maxi(Settings.get_value("story_chapter"), chapter + 1))
 	await _wait(1.0)
-	if is_ending:
+	if is_last:
 		Audio.allowed_layers = Audio.LAYERS.size()
 		Audio.set_intensity(Audio.LAYERS.values().max())
 		create_tween().tween_property(darkness_node, "color", Color(0.75, 0.7, 0.9), 6.0)
@@ -112,14 +114,10 @@ func _play_chapter(data: Dictionary) -> void:
 			await _play_melody(phrase)
 	elif data.has("phrase"):
 		await _play_melody(Story.SONG[data.phrase])
-	elif data.has("piece"):
-		await _play_piece(data.piece)
 	await _say(data.outro)
-	# After the ending the story is told. What comes later waits in the list of chapters.
-	var goes_on: bool = not is_last and not is_ending
-	if goes_on:
+	if not is_last:
 		chapter += 1
-	_leave(goes_on)
+	_leave(not is_last)
 
 
 ## Counts what the chapter asks for.
@@ -136,19 +134,75 @@ func _follow_goal(data: Dictionary) -> void:
 		"seconds":
 			ticked.connect(func(delta: float) -> void: progress += 0.0 if generator.is_practising else delta)
 		"phrases":
-			var enemy: EnemyNote = generator.spawn(data.boss, [])
-			enemy.died.connect(func() -> void:
-				fell_at = player.global_position + (enemy.global_position - player.global_position).limit_length(FALL_DISTANCE)
-				_add_progress())
-			hud.hold_banner(enemy.display_name, enemy.hint)
-			# The first phrase is the practice: nothing else comes, and nothing can be lost.
-			player.unbreakable = true
-			enemy.phrase_played.connect(func(count: int) -> void:
-				progress = count
-				if count == 1:
-					hud.hold_banner("")
-					player.unbreakable = false
-					generator.start())
+			_follow_phrases(generator.spawn("silence", []))
+
+
+func _follow_phrases(enemy: EnemyNote) -> void:
+	enemy.died.connect(_add_progress)
+	hud.hold_banner(enemy.display_name, enemy.hint)
+	# The first phrase is the practice: nothing else comes, and nothing can be lost.
+	player.unbreakable = true
+	enemy.phrase_played.connect(func(count: int) -> void:
+		progress = count
+		if count == 1:
+			hud.hold_banner("")
+			player.unbreakable = false
+			generator.start())
+
+
+func _play_boss(piece: Dictionary) -> void:
+	# The only music is its own.
+	Audio.allowed_layers = 0
+	darkness_node.color = Color(darkness_node.color * piece.get("darkness", 0.8), 1.0)
+	hud.transition_node.arrive(chapter, "BOSS %d" % (chapter + 1), "%s  -  %s" % [piece.title, piece.composer])
+	await _wait(2.5)
+	await _say([piece.intro])
+
+	generator.kinds = {"note": 1.0}
+	generator.tones = Note.NOTE_NATURAL_TONES
+	generator.max_enemies = piece.get("crowd", 1)
+	EnemyPiece.piece = piece
+	var boss: EnemyNote = generator.spawn("piece", [])
+	boss.died.connect(func() -> void: fell_at = player.global_position + (boss.global_position - player.global_position).limit_length(FALL_DISTANCE))
+	_follow_phrases(boss)
+	var amount: int = piece.song.size() + 1
+	# The dead don't win.
+	while progress < amount or player.stats.health == 0:
+		hud.show_task("%s   %d / %d" % [piece.title, progress, amount])
+		await ticked
+
+	generator.stop()
+	hud.show_task("")
+	_clear_enemies()
+	Audio.play("sfx/combo_milestone")
+	hud.transition_node.slam("BOSS DEFEATED")
+	# Another window of the game may have beaten others since.
+	Settings.config.load(Settings.path)
+	var beaten: Array = Settings.get_value("bosses_beaten").duplicate()
+	if piece.title not in beaten:
+		beaten.append(piece.title)
+		Settings.set_value("bosses_beaten", beaten)
+	await _wait(1.0)
+	await _play_piece(piece)
+	await _say([piece.outro])
+	preload("res://scenes/ui/menu/menu.gd").opens_bosses = true
+	_leave(false)
+
+
+## The boss falls apart to its own music.
+func _play_piece(piece: Dictionary) -> void:
+	for phrase in piece.song.size():
+		var notes: Array[Note] = Note.from_tones(piece.song[phrase])
+		for i in notes.size():
+			var is_last: bool = i == notes.size() - 1
+			player._play_note(notes[i])
+			Audio.play("notes/" + notes[i].get_note_tone(), 0.5)
+			var place: Vector2 = fell_at + Vector2.from_angle(randf() * TAU) * randf_range(40.0, 260.0)
+			get_tree().call_group("arena", "burst", fell_at if is_last else place, notes[i].get_color(), 2.5 if is_last else 0.8)
+			if is_last:
+				player.camera_node.shake(0.4)
+			await _wait(Bosses.get_seconds(piece, phrase, i))
+	await _wait(MELODY_SECONDS)
 
 
 func _add_progress() -> void:
@@ -167,22 +221,6 @@ func _play_melody(tones: Array) -> void:
 		player._play_note(note)
 		get_tree().call_group("arena", "ripple", player.global_position, note.get_color(), 0.8)
 		await _wait(MELODY_SECONDS)
-	await _wait(MELODY_SECONDS)
-
-
-## The boss falls apart to its own music.
-func _play_piece(phrases: Array) -> void:
-	for phrase: Array in phrases:
-		for i in phrase.size():
-			var note: Note = Note.new(phrase[i])
-			var is_held: bool = i == phrase.size() - 1
-			player._play_note(note)
-			Audio.play("notes/" + note.get_note_tone(), 0.5)
-			var place: Vector2 = fell_at + Vector2.from_angle(randf() * TAU) * randf_range(40.0, 260.0)
-			get_tree().call_group("arena", "burst", fell_at if is_held else place, note.get_color(), 2.5 if is_held else 0.8)
-			if is_held:
-				player.camera_node.shake(0.4)
-			await _wait(PIECE_HOLD_SECONDS if is_held else PIECE_SECONDS)
 	await _wait(MELODY_SECONDS)
 
 

@@ -22,8 +22,13 @@ The keys keep their place on every keyboard layout, and the game shows the lette
 **Keys** in the menu puts any of them on another key or mouse button. If that one is taken, the two change places.
 
 **Modes.** The tutorial teaches everything in a few minutes and can't be lost. The story, *The Lost Song*,
-has eight chapters that are saved as you go, and an encore: a boss that is a famous piece of music. Endless mode adds notes and enemies over time and keeps a
+has eight chapters that are saved as you go. Endless mode adds notes and enemies over time and keeps a
 best score for each difficulty.
+
+**Bosses.** Nine famous pieces of music, open from the start: Ode to Joy, Beethoven's Fifth, Für Elise, In the Hall of
+the Mountain King, Canon in D, Toccata and Fugue, the Moonlight Sonata, Gymnopédie No. 1 and Flight of the Bumblebee.
+Each knocks three times and attacks in its own way, then plays a phrase. Play it back, note by note. The first phrase
+can't hurt you, and a chord ends the fight.
 
 **Stages.** Endless mode has eight, one for everything that is new. Between two of them, and between the chapters of the
 story, the ship flies through a tunnel of sheet music and comes out in an arena of another color.
@@ -61,7 +66,6 @@ takes those three notes away from every enemy around you.
 | Triad | Play its three notes in any order, or strike its chord |
 | Rest | Stop playing until it fades |
 | Crescendo | Kill it early: it grows bigger, faster and tougher |
-| Beethoven's Fifth | After three knocks leave the red circle, or flash through the wave. Then listen, and play the phrase back |
 
 ## Settings
 
@@ -84,4 +88,6 @@ On a fresh clone, run `godot --headless --import` once.
 - **Sound effects and music:** `python3 tools/make_audio.py` rebuilds them all (needs numpy and ffmpeg)
 - **A new enemy:** extend `EnemyNote`, choose its notes in `_pick_notes()`, and add its scene to
   `SCENES` and a step with the title of its stage to `TIMELINE` in `scenes/player/enemy_generator.gd`, which also gives it its practice
+- **A new boss:** add its phrases, chord, rhythm and attack to `scenes/story/bosses.gd`, and a button for it to the
+  Bosses panel in `Menu.tscn`. Attacks are in `enemy_piece.gd`. Only use music that is in the public domain
 - **The story:** text, goals and enemies of every chapter are in `scenes/story/story.gd`

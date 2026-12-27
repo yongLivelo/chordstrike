@@ -12,7 +12,7 @@ const SCENES: Dictionary = {
 	"rest": preload("res://scenes/enemies/enemy_rest/EnemyRest.tscn"),
 	"crescendo": preload("res://scenes/enemies/enemy_crescendo/EnemyCrescendo.tscn"),
 	"silence": preload("res://scenes/enemies/enemy_silence/EnemySilence.tscn"),
-	"fate": preload("res://scenes/enemies/enemy_fate/EnemyFate.tscn"),
+	"piece": preload("res://scenes/enemies/enemy_piece/EnemyPiece.tscn"),
 }
 const Transition = preload("res://scenes/ui/hud/transition.gd")
 const T: Dictionary = Note.tone

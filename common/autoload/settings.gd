@@ -54,6 +54,8 @@ var defaults: Dictionary = {
 	"best_score": 0,
 	"tutorial_done": false,
 	"story_chapter": 0,
+	# Their titles.
+	"bosses_beaten": [],
 }
 
 var config: ConfigFile = ConfigFile.new()
