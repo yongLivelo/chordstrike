@@ -11,6 +11,10 @@ const GoalRing = preload("res://scenes/story/goal_ring.gd")
 const EnemyGenerator = preload("res://scenes/player/enemy_generator.gd")
 const Hud = preload("res://scenes/ui/hud/hud.gd")
 const MELODY_SECONDS: float = 0.42
+## For the pieces of the bosses: every phrase rushes to its last note, and that one is held.
+const PIECE_SECONDS: float = 0.17
+const PIECE_HOLD_SECONDS: float = 0.85
+const FALL_DISTANCE: float = 400.0
 
 ## Every frame of play. Waiting on this instead of the tree's own signals stops with the pause and with the level.
 signal ticked(delta: float)
@@ -26,6 +30,8 @@ static var chapter: int = 0
 
 ## How far the goal of the chapter is.
 var progress: float = 0.0
+## Where the boss of the chapter was beaten, or as near to that as the screen shows.
+var fell_at: Vector2
 
 
 func _process(delta: float) -> void:
@@ -53,7 +59,7 @@ func _say(lines: Array) -> void:
 	if player.chord_open:
 		player._close_chord()
 	for line in lines:
-		await hud.say(line.format({"shift": NoteKeys.get_key_name("shift").capitalize()}))
+		await hud.say(line.format({"shift": NoteKeys.get_key_name("shift").capitalize(), "flash": NoteKeys.get_key_name("flash").capitalize()}))
 
 
 ## Leaves the level: to the next chapter, or to the title.
@@ -91,13 +97,14 @@ func _play_chapter(data: Dictionary) -> void:
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	var is_last: bool = chapter == Story.CHAPTERS.size() - 1
-	if not is_last:
+	var is_ending: bool = data.has("ending")
+	if not is_ending:
 		hud.transition_node.slam("CHAPTER CLEAR")
 	# Another window of the game may have come further since.
 	Settings.config.load(Settings.path)
 	Settings.set_value("story_chapter", maxi(Settings.get_value("story_chapter"), chapter + 1))
 	await _wait(1.0)
-	if is_last:
+	if is_ending:
 		Audio.allowed_layers = Audio.LAYERS.size()
 		Audio.set_intensity(Audio.LAYERS.values().max())
 		create_tween().tween_property(darkness_node, "color", Color(0.75, 0.7, 0.9), 6.0)
@@ -105,10 +112,14 @@ func _play_chapter(data: Dictionary) -> void:
 			await _play_melody(phrase)
 	elif data.has("phrase"):
 		await _play_melody(Story.SONG[data.phrase])
+	elif data.has("piece"):
+		await _play_piece(data.piece)
 	await _say(data.outro)
-	if not is_last:
+	# After the ending the story is told. What comes later waits in the list of chapters.
+	var goes_on: bool = not is_last and not is_ending
+	if goes_on:
 		chapter += 1
-	_leave(not is_last)
+	_leave(goes_on)
 
 
 ## Counts what the chapter asks for.
@@ -125,8 +136,10 @@ func _follow_goal(data: Dictionary) -> void:
 		"seconds":
 			ticked.connect(func(delta: float) -> void: progress += 0.0 if generator.is_practising else delta)
 		"phrases":
-			var enemy: EnemyNote = generator.spawn("silence", [])
-			enemy.died.connect(_add_progress)
+			var enemy: EnemyNote = generator.spawn(data.boss, [])
+			enemy.died.connect(func() -> void:
+				fell_at = player.global_position + (enemy.global_position - player.global_position).limit_length(FALL_DISTANCE)
+				_add_progress())
 			hud.hold_banner(enemy.display_name, enemy.hint)
 			# The first phrase is the practice: nothing else comes, and nothing can be lost.
 			player.unbreakable = true
@@ -154,6 +167,22 @@ func _play_melody(tones: Array) -> void:
 		player._play_note(note)
 		get_tree().call_group("arena", "ripple", player.global_position, note.get_color(), 0.8)
 		await _wait(MELODY_SECONDS)
+	await _wait(MELODY_SECONDS)
+
+
+## The boss falls apart to its own music.
+func _play_piece(phrases: Array) -> void:
+	for phrase: Array in phrases:
+		for i in phrase.size():
+			var note: Note = Note.new(phrase[i])
+			var is_held: bool = i == phrase.size() - 1
+			player._play_note(note)
+			Audio.play("notes/" + note.get_note_tone(), 0.5)
+			var place: Vector2 = fell_at + Vector2.from_angle(randf() * TAU) * randf_range(40.0, 260.0)
+			get_tree().call_group("arena", "burst", fell_at if is_held else place, note.get_color(), 2.5 if is_held else 0.8)
+			if is_held:
+				player.camera_node.shake(0.4)
+			await _wait(PIECE_HOLD_SECONDS if is_held else PIECE_SECONDS)
 	await _wait(MELODY_SECONDS)
 
 

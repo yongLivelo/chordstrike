@@ -22,7 +22,7 @@ The keys keep their place on every keyboard layout, and the game shows the lette
 **Keys** in the menu puts any of them on another key or mouse button. If that one is taken, the two change places.
 
 **Modes.** The tutorial teaches everything in a few minutes and can't be lost. The story, *The Lost Song*,
-has eight chapters that are saved as you go. Endless mode adds notes and enemies over time and keeps a
+has eight chapters that are saved as you go, and an encore: a boss that is a famous piece of music. Endless mode adds notes and enemies over time and keeps a
 best score for each difficulty.
 
 **Stages.** Endless mode has eight, one for everything that is new. Between two of them, and between the chapters of the
@@ -61,6 +61,7 @@ takes those three notes away from every enemy around you.
 | Triad | Play its three notes in any order, or strike its chord |
 | Rest | Stop playing until it fades |
 | Crescendo | Kill it early: it grows bigger, faster and tougher |
+| Beethoven's Fifth | After three knocks leave the red circle, or flash through the wave. Then listen, and play the phrase back |
 
 ## Settings
 

@@ -12,9 +12,20 @@ const SONG: Array = [
 	[T.C, T.B, T.A, T.GS, T.A],
 ]
 
+## The opening of Beethoven's Fifth, folded into the one octave there is.
+const FIFTH: Array = [
+	[T.G, T.G, T.G, T.DS],
+	[T.F, T.F, T.F, T.D],
+	[T.GS, T.GS, T.GS, T.G],
+	[T.DS, T.DS, T.DS, T.C],
+	[T.G, T.G, T.G, T.D],
+	[T.F, T.F, T.F, T.D],
+]
+
 ## goal: what the progress counts, up to `amount`.
 ##     kills (only of the kind in `target`, if given), combo, chords, seconds, or phrases of the last enemy.
-## phrase: the part of the song heard at the end.
+## phrase: the part of the song heard at the end. ending: the whole song, and then back to the title.
+## boss: who holds the phrases. piece: what it leaves behind, played in its own rhythm.
 ## kinds: weight of each enemy. tones: the notes they carry. new: the steps that are practised first, see enemy_generator.gd.
 ## wait: seconds between groups of enemies, before the difficulty. crowd: how many at once.
 ## layers: how much of the music is back. darkness: brightness of what lies outside the ship's light.
@@ -115,7 +126,7 @@ const CHAPTERS: Array[Dictionary] = [
 			"It holds the song and doesn't know what it is for. Show it. Play every phrase, note by note, in order.",
 		],
 		"task": "PLAY THE SONG BACK",
-		"goal": "phrases", "amount": 5,
+		"goal": "phrases", "amount": 5, "boss": "silence", "ending": true,
 		"kinds": {"note": 1.0}, "tones": SEVEN,
 		"wait": 5.0, "crowd": 2, "layers": 0, "darkness": 0.6,
 		"outro": [
@@ -124,5 +135,18 @@ const CHAPTERS: Array[Dictionary] = [
 			"You were the last tuning fork. Now you are only the first.",
 			"THE END. Thank you for playing.",
 		],
+	},
+	{
+		"title": "BEETHOVEN'S FIFTH",
+		"intro": [
+			"An encore. The world has its song back, and the noise has woken something much older.",
+			"Four notes, like a fist on a door. It knocks three times, and then the wave comes: leave the circle, or jump through the wave with {flash}.",
+			"Then it plays, and you listen. Answer with the same notes, in the same order.",
+		],
+		"task": "ANSWER THE KNOCK",
+		"goal": "phrases", "amount": 7, "boss": "fate", "piece": FIFTH,
+		"kinds": {"note": 1.0}, "tones": SEVEN,
+		"wait": 5.0, "crowd": 3, "layers": 0, "darkness": 0.8,
+		"outro": ["Short, short, short, long. All it wanted was for somebody to open the door."],
 	},
 ]

@@ -42,6 +42,11 @@ static func get_note_key(note: Note) -> String:
 	return key_names["shoot-" + natural.get_note_tone()]
 
 
+## With Shift, if it takes that too.
+static func get_note_keys(note: Note) -> String:
+	return ("" if note.is_natural() else get_key_name("shift").capitalize() + "+") + get_note_key(note)
+
+
 func _process(delta: float) -> void:
 	for i in glow.size():
 		glow[i] = move_toward(glow[i], 0.0, FADE_PER_SECOND * delta / Engine.time_scale)

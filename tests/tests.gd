@@ -27,7 +27,7 @@ func _ready() -> void:
 	Settings.path = "user://test_settings.cfg"
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition"]:
+	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition", "_test_fate", "_test_fate_wave", "_test_encore"]:
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -342,7 +342,9 @@ func _test_story_data() -> void:
 	for data in Story.CHAPTERS:
 		var kinds: Array = data.kinds.keys() + [data.get("target", "note")] + data.get("new", []).map(func(step: Dictionary) -> String: return step.get("kind", "note"))
 		_check(kinds.all(func(kind: String) -> bool: return kind in generator.SCENES), data.title + " only uses known enemies")
-	_check(Story.CHAPTERS[-1].amount == Story.SONG.size() + 1, "the last chapter asks for every phrase and the chord")
+	_check(Story.CHAPTERS[7].amount == Story.SONG.size() + 1, "the last chapter asks for every phrase and the chord")
+	_check(Story.CHAPTERS[8].amount == Story.FIFTH.size() + 1, "and so does the encore")
+	_check(level.get_node("Menu").chapter_list_node.get_child_count() == Story.CHAPTERS.size(), "every chapter has its button")
 
 
 func _test_story_goal() -> void:
@@ -607,8 +609,8 @@ func _test_practice_in_story() -> void:
 				director.ticked.emit(5.0)
 				_check(director.progress == 0.0, "and its clock waits")
 			enemies[0].free()
-		_check(practised == [3, 2, 4, 3, 2, 3, 5, 0][i], "chapter %d has %d to practise" % [i + 1, practised])
-	_check(player.unbreakable and generator._count_enemies() == 1, "the last enemy plays its first phrase alone, and can't win yet")
+		_check(practised == [3, 2, 4, 3, 2, 3, 5, 0, 0][i], "chapter %d has %d to practise" % [i + 1, practised])
+	_check(player.unbreakable and generator._count_enemies() == 1, "a boss plays its first phrase alone, and can't win yet")
 	var silence: EnemyNote = get_tree().get_first_node_in_group("enemies")
 	silence.phrase_played.emit(1)
 	_check(not player.unbreakable and not generator.enemy_generator_timer_node.is_stopped(), "after it the others come")
@@ -1274,3 +1276,76 @@ func _test_chapter_transition() -> void:
 	_check(transition.title == "CHAPTER 1", "and its title comes at once")
 	await _seconds(2.1)
 	_check(not transition.tunnel_node.visible and not transition.title, "which is gone before the story is told")
+
+
+func _test_fate() -> void:
+	var fate: EnemyNote = _spawn("fate")
+	_shoot(fate, Note.tone.C)
+	player.stats.combo = 3
+	_shoot(fate, Note.tone.G)
+	_check(fate.notes.size() == 4 and player.stats.combo == 3, "before it has played, nothing counts and nothing is lost")
+	for i in Story.FIFTH.size():
+		for step in 100:
+			fate._process(0.05)
+			if fate.is_called:
+				break
+		_check(fate.is_called and fate.phrase == i, "after its knock it plays phrase %d" % (i + 1))
+		for tone in Story.FIFTH[i]:
+			_shoot(fate, tone)
+		_check(fate.phrase == i + 1 and not fate.is_called and fate.current == fate.state.KNOCK, "an answer makes it knock again")
+	_check(fate.is_final() and player.stats.chord_charge == 1.0, "in the end a chord is left, and the ring is full")
+	_check("Shift+W" in level.get_node("Hud").banner_hint_node.text, "and the banner tells the sharp in it")
+	fate.chord_hit(_notes([Note.tone.C, Note.tone.E, Note.tone.G]))
+	_check(not fate.is_queued_for_deletion(), "C major is not it")
+	fate.chord_hit(_notes([Note.tone.C, Note.tone.DS, Note.tone.G]))
+	_check(fate.is_queued_for_deletion(), "but C minor is")
+
+
+func _test_fate_wave() -> void:
+	var fate: EnemyNote = _spawn("fate", [], player.position + Vector2(500, 0))
+	fate.set_process(false)
+	fate._send_wave()
+	await _seconds(0.3)
+	_check(player.stats.health == player.stats.base_health, "the wave takes its time")
+	await _seconds(0.3)
+	_check(player.stats.health == player.stats.base_health - fate.WAVE_DAMAGE, "and hurts whoever it passes, once")
+	await _seconds(1.0)
+	_check(fate.wave_radius < 0.0, "then it is over")
+	player.invincibility_node.stop()
+	player.position = fate.position - Vector2(fate.wave_reach + 40.0, 0)
+	var health: int = player.stats.health
+	fate._send_wave()
+	await _seconds(1.0)
+	_check(player.stats.health == health, "outside of the circle it can't hurt")
+	player.position = fate.position - Vector2(560, 0)
+	fate._send_wave()
+	while fate.wave_radius < 460.0:
+		await get_tree().physics_frame
+	player.position = fate.position + Vector2(250, 0)
+	await _seconds(0.7)
+	_check(player.stats.health == health, "and a jump through it is safe")
+	# Walking into it is not.
+	player.position = fate.position - Vector2(700, 0)
+	fate._send_wave()
+	while fate.wave_radius >= 0.0:
+		player.position.x += 17.0
+		await get_tree().physics_frame
+	_check(player.stats.health == health - fate.WAVE_DAMAGE, "but walking into it is not")
+
+
+func _test_encore() -> void:
+	Settings.set_value("story_chapter", 8)
+	var menu: CanvasLayer = level.get_node("Menu")
+	menu._setup_chapters()
+	# The buttons were already connected, which the engine reports.
+	reports.count = 0
+	_check(not menu.chapter_list_node.get_child(8).disabled, "whoever has finished the story can play the encore")
+	var director: Node = level.get_node("Director")
+	director.chapter = 8
+	director._play_chapter(Story.CHAPTERS[8].merged({"intro": []}, true))
+	director.ticked.emit(3.0)
+	var fate: EnemyNote = get_tree().get_first_node_in_group("enemies")
+	_check(fate.song == Story.FIFTH, "with its own boss")
+	fate._die(Color.WHITE)
+	_check(director.progress == 1.0, "whose death counts")
+	director.chapter = 0

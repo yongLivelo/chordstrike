@@ -12,6 +12,7 @@ const SCENES: Dictionary = {
 	"rest": preload("res://scenes/enemies/enemy_rest/EnemyRest.tscn"),
 	"crescendo": preload("res://scenes/enemies/enemy_crescendo/EnemyCrescendo.tscn"),
 	"silence": preload("res://scenes/enemies/enemy_silence/EnemySilence.tscn"),
+	"fate": preload("res://scenes/enemies/enemy_fate/EnemyFate.tscn"),
 }
 const Transition = preload("res://scenes/ui/hud/transition.gd")
 const T: Dictionary = Note.tone
@@ -225,8 +226,7 @@ func _practise_chord() -> void:
 	for note in triad:
 		Audio.play("notes/" + note.get_note_tone(), 1.0, -8.0)
 	var names: Array = triad.map(func(note: Note) -> String: return note.get_display_name())
-	var shift: String = NoteKeys.get_key_name("shift").capitalize() + "+"
-	var keys: Array = triad.map(func(note: Note) -> String: return ("" if note.is_natural() else shift) + NoteKeys.get_note_key(note))
+	var keys: Array = triad.map(NoteKeys.get_note_keys)
 	get_tree().call_group("hud", "hold_banner", Chord.get_chord_name(triad).to_upper(), "Three notes in one:  %s   Keys:  %s" % ["  ".join(names), "  ".join(keys)])
 
 
