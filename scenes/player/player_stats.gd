@@ -45,6 +45,11 @@ var notes_per_chord: int = NOTES_PER_CHORD
 var max_combo: int
 var notes_played: int
 var notes_hit: int
+## Wrong notes in the phrases of a boss, chords that were struck, and the most enemies one chord took and one flash went through.
+var boss_mistakes: int
+var chords_struck: int
+var best_strike: int
+var best_flash: int
 var time_survived: float
 
 @export var base_health: int = 10
@@ -63,6 +68,10 @@ func reset() -> void:
 	chord_charge = 0.0
 	notes_played = 0
 	notes_hit = 0
+	boss_mistakes = 0
+	chords_struck = 0
+	best_strike = 0
+	best_flash = 0
 	time_survived = 0.0
 
 
@@ -74,11 +83,11 @@ func get_multiplier() -> float:
 func add_right_note(on_beat: bool = false, beat_worth: int = 2) -> void:
 	notes_hit += 1
 	groove = groove + 1 if on_beat else 0
-	combo += 1
-	if on_beat:
-		combo += 1
-	# Rounding matters: ten steps of 0.1 add up to just under 1.
-	chord_charge = snappedf(chord_charge + float(beat_worth if on_beat else 1) / notes_per_chord, 0.001)
+	# In one step, or whoever shows the first would be overtaken by the second.
+	combo += 2 if on_beat else 1
+	# Rounding matters: ten steps of 0.1 add up to just under 1, and so do three thirds.
+	var charge: float = chord_charge + float(beat_worth if on_beat else 1) / notes_per_chord
+	chord_charge = charge if charge < 0.999 else 1.0
 
 
 func get_accuracy() -> float:

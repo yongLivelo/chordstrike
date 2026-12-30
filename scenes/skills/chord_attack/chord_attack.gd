@@ -33,14 +33,18 @@ func _end() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	var player: Player = get_tree().get_first_node_in_group("players") as Player
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy not in enemies_hit and global_position.distance_to(enemy.global_position) < radius:
 			enemies_hit.append(enemy)
 			enemy.chord_hit(notes)
 			if enemy.is_queued_for_deletion():
 				kills += 1
+				player.stats.best_strike = maxi(player.stats.best_strike, kills)
 				if kills == GREAT_STRIKE:
-					(get_tree().get_first_node_in_group("players") as Player)._slow_down(0.25, 0.16)
+					player._slow_down(0.25, 0.16)
+					if player.has_upgrade("cadence"):
+						player.stats.chord_charge += player.CADENCE_CHARGE
 
 
 func _process(_delta: float) -> void:

@@ -93,8 +93,14 @@ func _fade() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	# Two enemies can be touched in the same frame, but a shot only counts once.
-	if not is_aimed and not is_queued_for_deletion():
+	if not is_aimed:
+		# After the physics step: a half note that breaks can't bring in its quarters during it.
+		_hit_first.call_deferred(body)
+
+
+## Two enemies can be touched in the same frame, but a shot only counts once.
+func _hit_first(body: Node2D) -> void:
+	if not is_queued_for_deletion() and not body.is_queued_for_deletion():
 		_hit(body)
 
 

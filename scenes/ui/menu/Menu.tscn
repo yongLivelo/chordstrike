@@ -5,6 +5,8 @@
 
 [ext_resource type="Script" path="res://scenes/ui/menu/title.gd" id="3_title"]
 [ext_resource type="Script" path="res://scenes/ui/menu/drifting_notes.gd" id="4_notes"]
+[ext_resource type="Script" path="res://scenes/ui/menu/run_story.gd" id="5_run"]
+[ext_resource type="Script" path="res://scenes/ui/menu/goal_list.gd" id="6_goals"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 content_margin_left = 56.0
@@ -77,6 +79,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 30
 horizontal_alignment = 1
 
+[node name="Run" type="Control" parent="Main/List"]
+custom_minimum_size = Vector2(1400, 482)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("5_run")
+
 [node name="Gap" type="Control" parent="Main/List" unique_id=1247567857]
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
@@ -102,26 +110,27 @@ text = "RESTART"
 [node name="Story" type="Button" parent="Main/List/Buttons"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
-focus_neighbor_right = NodePath("../Bosses")
 text = "STORY"
 
 [node name="Bosses" type="Button" parent="Main/List/Buttons"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
-focus_neighbor_left = NodePath("../Story")
-focus_neighbor_right = NodePath("../Endless")
 text = "BOSSES"
 
 [node name="Endless" type="Button" parent="Main/List/Buttons"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
-focus_neighbor_left = NodePath("../Bosses")
 text = "ENDLESS"
 
 [node name="Tutorial" type="Button" parent="Main/List/Buttons"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 text = "TUTORIAL"
+
+[node name="Goals" type="Button" parent="Main/List/Buttons"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+text = "GOALS"
 
 [node name="Settings" type="Button" parent="Main/List/Buttons"]
 custom_minimum_size = Vector2(360, 0)
@@ -753,6 +762,45 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "BACK"
 
+[node name="Goals" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+
+[node name="Panel" type="PanelContainer" parent="Goals"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="List" type="VBoxContainer" parent="Goals/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Goals/Panel/List"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "GOALS"
+horizontal_alignment = 1
+
+[node name="Reached" type="Label" parent="Goals/Panel/List"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 1
+
+[node name="All" type="Control" parent="Goals/Panel/List"]
+custom_minimum_size = Vector2(1640, 0)
+layout_mode = 2
+script = ExtResource("6_goals")
+
+[node name="Back" type="Button" parent="Goals/Panel/List"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
 [connection signal="pressed" from="Main/List/Buttons/Resume" to="." method="_on_resume_pressed"]
 [connection signal="pressed" from="Main/List/Buttons/Restart" to="." method="_on_restart_pressed"]
 [connection signal="pressed" from="Main/List/Buttons/Story" to="." method="_on_story_pressed"]
@@ -768,3 +816,5 @@ text = "BACK"
 [connection signal="pressed" from="Main/List/Buttons/Keys" to="." method="_on_keys_pressed"]
 [connection signal="pressed" from="Keys/Panel/List/Buttons/Reset" to="." method="_on_reset_keys_pressed"]
 [connection signal="pressed" from="Keys/Panel/List/Back" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="Main/List/Buttons/Goals" to="." method="_on_goals_pressed"]
+[connection signal="pressed" from="Goals/Panel/List/Back" to="." method="_on_back_pressed"]

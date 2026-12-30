@@ -60,6 +60,8 @@ var defaults: Dictionary = {
 	"boss_ranks": {},
 	"story_ranks": {},
 	"concert_best": 0,
+	# How far the best run has come with each goal. See goals.gd.
+	"goals": {},
 }
 
 var config: ConfigFile = ConfigFile.new()

@@ -33,6 +33,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	_draw_rush()
 	var color: Color = COLOR.lerp(Color(1, 0.25, 0.25), flash)
 	draw_circle(Vector2.ZERO, RADIUS, Color(0.02, 0.02, 0.05, 0.92), true, -1.0, true)
 	for i in 12:

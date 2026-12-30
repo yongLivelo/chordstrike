@@ -14,6 +14,8 @@ const EnemyGenerator = preload("res://scenes/player/enemy_generator.gd")
 const Hud = preload("res://scenes/ui/hud/hud.gd")
 const Bosses = preload("res://scenes/story/bosses.gd")
 const EnemyPiece = preload("res://scenes/enemies/enemy_piece/enemy_piece.gd")
+const Rule = preload("res://scenes/story/rules/rule.gd")
+const RULES: String = "res://scenes/story/rules/%s.gd"
 const MELODY_SECONDS: float = 0.42
 ## A boss falls apart at most this far from the ship, so it can be seen.
 const FALL_DISTANCE: float = 400.0
@@ -25,6 +27,8 @@ signal ticked(delta: float)
 static var current_mode: mode = mode.ENDLESS
 ## Which chapter, or which boss.
 static var chapter: int = 0
+## The chapter or boss whose beginning was told last. Whoever tries it again has heard it.
+static var told: String = ""
 
 @onready var player: Player = get_tree().get_first_node_in_group("players") as Player
 @onready var generator: EnemyGenerator = player.get_node("Path2D")
@@ -34,12 +38,23 @@ static var chapter: int = 0
 ## How far the goal of the chapter is.
 var progress: float = 0.0
 var fell_at: Vector2
+## What only this chapter does, if anything.
+var rule: Rule
 ## In the whole concert, and how much health comes back after each.
 var pieces_played: int = 0
+## The last lesson of the tutorial that has begun, from 1.
+var lesson: int = 0
 const CONCERT_HEALTH: int = 3
+## First the fall of a boss, then the rank on top of it.
+const FALL_SECONDS: float = 0.9
 ## So many more enemies at once at the end of a chapter than at its start.
 const LAST_CROWD: int = 4
-const HARD_CROWD: int = 3
+## The hint of a chapter goes away after this share of its goal.
+const HINT_SHARE: float = 0.2
+## Longer than other titles: there is more to read, and one is the end of the story.
+const RANK_SECONDS: float = 1.4
+const END_SECONDS: float = 4.0
+const LESSONS: Array[String] = ["MOVE", "SHOOT", "THE SCALE", "COMBO", "SHARPS", "TREMOLO", "TRIAD", "CHORD", "REST", "CRESCENDO", "STEP BACK", "FLASH"]
 
 
 func _process(delta: float) -> void:
@@ -73,7 +88,18 @@ func _say(lines: Array) -> void:
 	if player.chord_open:
 		player._close_chord()
 	for line in lines:
-		await hud.say(line.format({"shift": NoteKeys.get_key_name("shift").capitalize(), "flash": NoteKeys.get_key_name("flash").capitalize()}))
+		await hud.say(_name_keys(line))
+
+
+func _name_keys(line: String) -> String:
+	return line.format({"shift": NoteKeys.get_key_name("shift").capitalize(), "flash": NoteKeys.get_key_name("flash").capitalize(), "chord": NoteKeys.get_key_name("chord").capitalize()})
+
+
+## How a chapter or a boss begins, but not again for those who only try once more.
+func _tell(title: String, intro: Array) -> void:
+	if told != title:
+		await _say(intro)
+		told = title
 
 
 ## Leaves the level: to the next chapter, or to the title.
@@ -82,7 +108,10 @@ func _leave(skip_title: bool) -> void:
 		await hud.transition_node.close()
 	else:
 		await hud.fade(1.0)
-	preload("res://scenes/ui/menu/menu.gd").skip_title = skip_title
+	const Menu = preload("res://scenes/ui/menu/menu.gd")
+	Menu.skip_title = skip_title
+	# Only now: whoever restarts during the fade doesn't want that list the next time.
+	Menu.opens_bosses = current_mode in [mode.BOSS, mode.CONCERT]
 	get_tree().reload_current_scene()
 
 
@@ -91,8 +120,12 @@ func _play_chapter(data: Dictionary) -> void:
 	darkness_node.color = Color(darkness_node.color * data.darkness, 1.0)
 	hud.transition_node.arrive(chapter, "CHAPTER %d" % (chapter + 1), data.title)
 	await _wait(2.5)
-	await _say(data.intro)
+	await _tell(data.title, data.intro)
 
+	if data.has("rule"):
+		rule = load(RULES % data.rule).new()
+		rule.director = self
+		get_parent().add_child(rule)
 	_follow_goal(data)
 	generator.kinds = data.kinds.duplicate()
 	generator.tones = data.tones
@@ -103,11 +136,13 @@ func _play_chapter(data: Dictionary) -> void:
 		generator.start()
 	# The dead don't win.
 	var calls: Dictionary = data.get("calls", {}).duplicate()
+	var hint: String = _name_keys(data.get("hint", ""))
 	while progress < data.amount or player.stats.health == 0:
-		hud.show_task("%s   %d / %d" % [data.task, progress, data.amount])
+		var line: String = hint if progress < data.amount * HINT_SHARE else ""
+		hud.show_task("%s   %d / %d" % [data.task, progress, data.amount], rule.get_hint(line) if rule and not rule.is_over else line)
 		# The closer the end, the more of them.
 		if data.goal != "phrases":
-			generator.max_enemies = data.crowd + int(LAST_CROWD * progress / data.amount) + (HARD_CROWD if Settings.get_value("difficulty") == Settings.difficulty_level.HARD else 0)
+			generator.max_enemies = data.crowd + int(LAST_CROWD * progress / data.amount) + generator.difficulty.crowd
 		# Somebody has something to say in the middle of it.
 		for share: float in calls.keys():
 			if progress >= share * data.amount and player.stats.health:
@@ -116,13 +151,17 @@ func _play_chapter(data: Dictionary) -> void:
 		await ticked
 
 	generator.stop()
+	if rule:
+		rule.finish()
 	Audio.set_boss()
 	hud.show_task("")
+	hud.clear_banner()
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	var is_last: bool = chapter == Story.CHAPTERS.size() - 1
 	if not is_last:
-		hud.transition_node.slam("%s RANK" % Bosses.get_rank(player.stats.damage_taken), "CHAPTER CLEAR")
+		var lost: int = player.stats.damage_taken
+		hud.transition_node.slam("%s RANK" % Bosses.get_rank(lost), "CHAPTER CLEAR  -  %s" % ("%d HEALTH LOST" % lost if lost else "NOT A SCRATCH"), RANK_SECONDS)
 	# Another window of the game may have come further since.
 	Settings.config.load(Settings.path)
 	Settings.set_value("story_chapter", maxi(Settings.get_value("story_chapter"), chapter + 1))
@@ -143,7 +182,10 @@ func _play_chapter(data: Dictionary) -> void:
 	elif data.has("phrase"):
 		await _play_melody(Story.SONG[data.phrase])
 	await _say(data.outro)
-	if not is_last:
+	if is_last:
+		hud.transition_node.slam("THE END", "THANK YOU FOR PLAYING", END_SECONDS)
+		await _wait(END_SECONDS)
+	else:
 		chapter += 1
 	_leave(not is_last)
 
@@ -160,10 +202,10 @@ func _follow_goal(data: Dictionary) -> void:
 		"chords":
 			player.chord_played.connect(func(chord_name: String) -> void: progress += 1.0 if chord_name else 0.0)
 		"seconds":
-			ticked.connect(func(delta: float) -> void: progress += 0.0 if generator.is_practising else delta)
+			ticked.connect(func(delta: float) -> void: progress += 0.0 if generator.is_practising or player.stats.health == 0 else delta)
 		"phrases":
 			EnemyPiece.piece = Story.SILENCE
-			Audio.set_boss(Story.SILENCE.beat)
+			Audio.set_boss(Story.SILENCE)
 			_follow_phrases(generator.spawn("piece", []))
 
 
@@ -186,13 +228,13 @@ func _play_boss(piece: Dictionary) -> void:
 	darkness_node.color = Color(darkness_node.color * piece.get("darkness", 0.8), 1.0)
 	hud.transition_node.arrive(chapter, "BOSS %d" % (chapter + 1), "%s  -  %s" % [piece.title, piece.composer])
 	await _wait(2.5)
-	await _say([piece.intro])
+	await _tell(piece.title, [piece.intro])
 	var rank: String = await _fight_boss(piece)
+	await _wait(FALL_SECONDS)
 	hud.transition_node.slam("%s RANK" % rank, "%s DEFEATED" % piece.title)
 	await _wait(1.0)
 	await _play_piece(piece)
 	await _say([piece.outro])
-	preload("res://scenes/ui/menu/menu.gd").opens_bosses = true
 	_leave(false)
 
 
@@ -212,19 +254,19 @@ func _play_concert() -> void:
 		pieces_played = i + 1
 		if pieces_played > Settings.get_value("concert_best"):
 			Settings.set_value("concert_best", pieces_played)
+		await _wait(FALL_SECONDS)
 		hud.transition_node.slam("%s RANK" % rank, "%d OF %d" % [pieces_played, Bosses.LIST.size()])
 		player.heal(CONCERT_HEALTH)
 		await _wait(2.0)
 	await _play_piece(Bosses.LIST[0])
 	await _say(["Nine pieces, one ship, and nobody left the hall. Take a bow."])
-	preload("res://scenes/ui/menu/menu.gd").opens_bosses = true
 	_leave(false)
 
 
 ## Until it falls. Saves and returns the rank.
 func _fight_boss(piece: Dictionary) -> String:
 	progress = 0.0
-	Audio.set_boss(piece.beat)
+	Audio.set_boss(piece)
 	var damage_before: int = player.stats.damage_taken
 	generator.kinds = {"note": 1.0}
 	generator.tones = Note.NOTE_NATURAL_TONES
@@ -241,6 +283,7 @@ func _fight_boss(piece: Dictionary) -> String:
 
 	generator.stop()
 	hud.show_task("")
+	hud.clear_banner()
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	Audio.set_boss()
@@ -258,7 +301,7 @@ func _fight_boss(piece: Dictionary) -> String:
 func _save_rank(key: String, title: String, damage_taken: int) -> String:
 	var rank: String = Bosses.get_rank(damage_taken)
 	var ranks: Dictionary = Settings.get_value(key).duplicate()
-	if Bosses.RANKS.find(rank) > Bosses.RANKS.find(ranks.get(title, "")):
+	if Bosses.RANKS.find(rank) > Bosses.RANKS.find(str(ranks.get(title, ""))):
 		ranks[title] = rank
 		Settings.set_value(key, ranks)
 	return rank
@@ -280,8 +323,10 @@ func _play_piece(piece: Dictionary) -> void:
 	await _wait(MELODY_SECONDS)
 
 
+## What falls right after the ship doesn't count.
 func _add_progress() -> void:
-	progress += 1.0
+	if player.stats.health:
+		progress += 1.0
 
 
 func _clear_enemies() -> void:
@@ -304,10 +349,14 @@ func _play_tutorial() -> void:
 	player.chord_introduced = true
 	hud.fade(0.0)
 	await _wait(0.6)
-	await _say(["Everything that comes at you in this game is a musical note. This is how you play them. Nothing can hurt you here."])
+	await _say(["You don't have to read music. Every enemy is a note, every note has a key, and the key is written on it. Nothing can hurt you here."])
 
-	for offset in [Vector2(520, -220), Vector2(-560, 200)]:
-		hud.show_task("MOVE", "Hold a mouse button to fly to the mouse, or click where you want to go. Reach the green ring.")
+	var ways: Dictionary = {
+		Vector2(520, -220): "Hold a mouse button and fly into the green ring.",
+		Vector2(-560, 200): "Or click once, and it finds its own way. Click on the next ring.",
+	}
+	for offset: Vector2 in ways:
+		_show_lesson("MOVE", ways[offset])
 		var ring: GoalRing = GoalRing.new()
 		ring.position = (player.position + offset).clamp(-Arena.HALF_SIZE * 0.8, Arena.HALF_SIZE * 0.8)
 		player.get_parent().add_child(ring)
@@ -316,35 +365,35 @@ func _play_tutorial() -> void:
 
 	var T: Dictionary = Note.tone
 	var first: String = NoteKeys.get_note_key(Note.new(T.C))
-	await _fight("SHOOT", "This is a C. Move the mouse near it until it is marked, then press %s, the key on its badge." % first, "note", [[T.C]])
+	await _fight("SHOOT", "This is a C. Put the mouse near it, then press %s, the key on its badge." % first, "note", [[T.C]])
 	var keys: String = "  ".join(Note.all_natural_tones().map(NoteKeys.get_note_key))
-	await _fight("THE SCALE", "Seven notes, seven keys: %s. They are also shown below." % keys, "note", [[T.D], [T.E], [T.F], [T.G], [T.A], [T.B]])
+	await _fight("THE SCALE", "Seven notes, seven keys:  %s. See the row below." % keys, "note", [[T.D], [T.E], [T.F], [T.G], [T.A], [T.B]])
 
 	player.stats.combo = 0
 	while player.stats.combo < 5:
-		await _fight("COMBO   %d / 5" % player.stats.combo, "Every right note raises your score and the music, and counts twice when the white ring closes around your ship: that is the beat. A wrong note ends the combo.", "note", [Note.NOTE_NATURAL_TONES])
+		await _fight("COMBO   %d / 5" % player.stats.combo, "Right notes in a row raise your score. A wrong one ends the combo.\nA note counts twice when the white ring closes around your ship.", "note", [Note.NOTE_NATURAL_TONES])
 	var shift: String = NoteKeys.get_key_name("shift").capitalize()
-	await _fight("SHARPS", "Notes with a # lie between the others. Hold %s and press the key." % shift, "note", [[T.CS], [T.FS], [T.GS]])
-	await _fight("TREMOLO", "It shakes, so play its note three times, quickly. It recovers if you pause.", "tremolo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
+	await _fight("SHARPS", "Notes with a # sit between the others.\nHold %s, then press the key." % shift, "note", [[T.CS], [T.FS], [T.GS]])
+	await _fight("TREMOLO", "It can't stop shaking. Play its note three times, without a pause.", "tremolo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
 	var chord: Array = [T.C, T.E, T.G]
-	await _fight("TRIAD", "Three notes in one, here C major. Play C, E and G in any order.", "triad", [chord, chord, chord])
+	await _fight("TRIAD", "Three notes in one. Play C, E and G, in any order.", "triad", [chord, chord, chord])
 	await _teach_chord()
-	await _fight("REST", "Notes can't touch it. Stay close and play nothing until it fades.", "rest", [[T.C], [T.C]])
-	await _fight("CRESCENDO", "It gets bigger, faster and tougher the longer it lives. Hit it early.", "crescendo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
+	await _fight("REST", "Notes go right through it. Stay near, stay quiet, and it fades.", "rest", [[T.C], [T.C]])
+	await _fight("CRESCENDO", "The longer it lives, the bigger and faster it gets. So don't let it.", "crescendo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])
 	await _teach_kiting()
 	await _teach_flash()
 
 	hud.show_task("")
 	Settings.set_value("tutorial_done", true)
-	await _say(["That is everything. In the story and the endless mode you practise whatever is new on a few single enemies, and then the horde comes.",
+	await _say(["That is all of it. Later, whatever is new comes alone first, slow and harmless. Then it brings friends.",
 		"Want to look around? The key %s frees the camera, and %s brings it back to your ship. KEYS in the menu lets you change every key." % ["free_camera", "center_camera"].map(func(action: String) -> String: return NoteKeys.get_key_name(action).capitalize()),
-		"Too fast or too slow? You can change the difficulty in the settings."])
+		"Too fast or too slow? The settings have an easy and a hard. Now go: the story is waiting for you."])
 	_leave(false)
 
 
 ## Three that are too many to stand still for. Nothing is lost if they do get close.
 func _teach_kiting() -> void:
-	hud.show_task("STEP BACK", "Every shot stops the ship for a moment. Click away from them, shoot, click, shoot.")
+	_show_lesson("STEP BACK", "Every shot stops the ship for a moment, so don't just stand there.\nClick away from them, shoot, click, shoot.")
 	await _wait(0.5)
 	# Toward the middle of the arena, and none of them behind a wall.
 	var middle: Vector2 = Vector2(clampf(player.position.x, -1400.0, 1400.0), player.position.y + (560.0 if player.position.y < 0.0 else -560.0))
@@ -356,7 +405,7 @@ func _teach_kiting() -> void:
 
 func _teach_flash() -> void:
 	var cooldown: Timer = player.flash_cooldown_node
-	hud.show_task("FLASH", "For when they are too close: the key %s makes the ship jump toward the mouse. It works again after %d seconds." % [NoteKeys.get_key_name("flash").capitalize(), cooldown.wait_time])
+	_show_lesson("FLASH", "Cornered? The key %s jumps toward the mouse, every %d seconds." % [NoteKeys.get_key_name("flash").capitalize(), cooldown.wait_time])
 	# Also for those who have found it on their own.
 	cooldown.stop()
 	while cooldown.is_stopped():
@@ -364,9 +413,19 @@ func _teach_flash() -> void:
 	await _wait(0.5)
 
 
+## Which one it is, and how many there are. A new one also means that the one before is done, which earns a word.
+func _show_lesson(title: String, hint: String) -> void:
+	var number: int = LESSONS.find(title.get_slice("   ", 0)) + 1
+	hud.show_task("%d OF %d:  %s" % [number, LESSONS.size(), title], hint)
+	if number > lesson and lesson:
+		Audio.play("sfx/combo_milestone")
+		hud.show_banner(Hud.MILESTONES[(lesson - 1) % Hud.MILESTONES.size()], "")
+	lesson = number
+
+
 ## One enemy after the other, until all are beaten.
 func _fight(title: String, hint: String, kind: String, tones_in_turn: Array) -> void:
-	hud.show_task(title, hint)
+	_show_lesson(title, hint)
 	await _wait(0.5)
 	generator.practise(kind, tones_in_turn)
 	while generator.is_practising:
@@ -376,7 +435,7 @@ func _fight(title: String, hint: String, kind: String, tones_in_turn: Array) -> 
 func _teach_chord() -> void:
 	var T: Dictionary = Note.tone
 	var keys: String = ", ".join(Note.from_tones([T.C, T.E, T.G]).map(NoteKeys.get_note_key))
-	hud.show_task("CHORD", "Ten right notes fill the ring around you. It is full now: press the key %s, then %s for C, E and G." % [NoteKeys.get_key_name("chord").capitalize(), keys])
+	_show_lesson("CHORD", "Ten right notes fill the ring around your ship. Now it is full:\npress the key %s, then the keys %s: the notes C, E and G at once." % [NoteKeys.get_key_name("chord").capitalize(), keys])
 	# Near a wall the first two come from the same side. In one spot they would push each other out of the arena.
 	for offset in [Vector2(480, -200), Vector2(-640, -200), Vector2(0, 330)]:
 		generator.spawn_lesson("triad", [T.C, T.E, T.G], offset)
@@ -385,3 +444,5 @@ func _teach_chord() -> void:
 		if not player.chord_open and player.stats.chord_charge < 1.0:
 			player.stats.chord_charge = 1.0
 		await ticked
+	# The banner names the chord. The next lesson would cover it.
+	await _wait(1.0)

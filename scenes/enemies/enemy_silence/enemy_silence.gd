@@ -76,7 +76,7 @@ func _remove_note(index: int) -> void:
 		if not is_final():
 			push(player.global_position.direction_to(global_position) * 1900.0)
 		get_tree().call_group("arena", "burst", global_position, base_color, 2.0)
-		Audio.play("sfx/kill_crescendo")
+		Audio.play("sfx/combo_milestone", 0.8)
 		phrase_played.emit(phrase)
 		if is_final():
 			player.stats.chord_charge = 1.0

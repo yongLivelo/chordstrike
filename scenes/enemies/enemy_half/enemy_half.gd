@@ -9,13 +9,9 @@ const THROW: float = 1100.0
 
 func _die(color: Color) -> void:
 	super(color)
-	var scale_tones: Array = tones.duplicate()
-	scale_tones.sort()
-	var middle: int = scale_tones.find(notes_before)
 	var side: Vector2 = player.global_position.direction_to(global_position).orthogonal()
 	for way in [-1, 1]:
-		var tone: int = scale_tones[posmod(middle + way, scale_tones.size())]
-		var quarter: EnemyNote = player.get_node("Path2D").spawn(NOTE_SCENE, [tone], global_position + side * way * 40.0)
+		var quarter: EnemyNote = player.get_node("Path2D").spawn(NOTE_SCENE, [_get_neighbour(notes_before, way)], global_position + side * way * 40.0)
 		quarter.speed = int(speed * 1.15)
 		quarter.push((side * way + player.global_position.direction_to(global_position)).normalized() * THROW)
 

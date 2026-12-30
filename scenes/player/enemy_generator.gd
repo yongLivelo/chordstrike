@@ -17,6 +17,7 @@ const SCENES: Dictionary = {
 	"piece": preload("res://scenes/enemies/enemy_piece/EnemyPiece.tscn"),
 }
 const Upgrades = preload("res://scenes/player/upgrades.gd")
+const Goals = preload("res://scenes/player/goals.gd")
 const Bosses = preload("res://scenes/story/bosses.gd")
 const EnemyPiece = preload("res://scenes/enemies/enemy_piece/enemy_piece.gd")
 const Transition = preload("res://scenes/ui/hud/transition.gd")
@@ -54,17 +55,18 @@ const REMIXES: Array[Dictionary] = [
 	{"title": "THE GUESTS KEEP COMING", "boss": true},
 ]
 const SECONDS_PER_REMIX: float = 38.0
-## A boss in the endless mode only plays the first phrases of its piece, and brings this many others.
+## A boss in the endless mode only plays the first phrases of its piece, and this many are there at once, with the boss.
 const BOSS_PHRASES: int = 3
 const BOSS_CROWD: int = 3
 const BOSS_HEALTH: int = 2
 ## By difficulty: how fast the timeline goes, how fast enemies move, and how long the wait between groups is.
+## Also what a hit by something a boss throws costs, and how many more enemies a chapter has at once.
 ## The speeds, the ship's own and the stop after a shot (its cooldown) belong together: whoever walks between two
 ## shots stays ahead of the horde, and whoever stands still doesn't. tests/bot.gd shows how that comes out.
 const DIFFICULTIES: Array[Dictionary] = [
-	{"pace": 0.5, "speed": 0.55, "wait": 2.2},
-	{"pace": 1.0, "speed": 0.8, "wait": 1.7},
-	{"pace": 1.5, "speed": 1.1, "wait": 1.0},
+	{"pace": 0.5, "speed": 0.55, "wait": 2.2, "damage": 1, "crowd": 0},
+	{"pace": 1.0, "speed": 0.8, "wait": 1.7, "damage": 2, "crowd": 0},
+	{"pace": 1.5, "speed": 1.1, "wait": 1.0, "damage": 2, "crowd": 3},
 ]
 ## In endless mode enemies get faster over this many seconds, up to MAX_SPEED_UP times their own speed.
 const SPEED_UP_SECONDS: float = 480.0
@@ -126,11 +128,16 @@ var remix: Dictionary = {}
 var boss: EnemyNote
 ## Those that have not been here yet.
 var guests: Array = []
+## How many have left without touching the ship once.
+var clean_guests: int = 0
+## What is remembered of this run.
+var goals: Goals = Goals.new()
 var random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	set_physics_process(false)
+	add_child(goals)
 
 
 func start_endless() -> void:
@@ -201,7 +208,10 @@ func _on_timer_timeout() -> void:
 		return
 	if waiting:
 		if _count_enemies() == 0 and player.stats.health:
-			if _is_stage_next():
+			if player.chord_open:
+				# It would be wasted: the cards take the keys of its notes.
+				enemy_generator_timer_node.start(SHORTEST_WAIT)
+			elif _is_stage_next():
 				if stage:
 					_offer_upgrades()
 				else:
@@ -212,11 +222,12 @@ func _on_timer_timeout() -> void:
 		if held_back < LONGEST_HOLD:
 			enemy_generator_timer_node.start(SHORTEST_WAIT)
 			return
-	side = -1.0
 	for i in GROUP_SIZE + _get_extra_enemies() + remix.get("extra", 0):
 		if _count_enemies() < (BOSS_CROWD if is_instance_valid(boss) else max_enemies):
 			var kind: String = _pick_kind()
 			spawn(kind, known_chords.pick_random() if kind == "triad" else tones)
+	# A boss that comes next has a side of its own.
+	side = -1.0
 
 
 func _is_stage_next() -> bool:
@@ -294,13 +305,14 @@ func _bring_boss() -> void:
 		guests = Bosses.LIST.duplicate()
 	var piece: Dictionary = guests.pop_at(random.randi() % guests.size())
 	EnemyPiece.piece = piece.merged({"song": piece.song.slice(0, BOSS_PHRASES)}, true)
-	Audio.set_boss(piece.beat)
-	side = -1.0
+	Audio.set_boss(piece)
 	boss = spawn("piece", [])
 	var damage_before: int = player.stats.damage_taken
 	boss.died.connect(func() -> void:
 		boss = null
 		Audio.set_boss()
+		if player.stats.health and player.stats.damage_taken == damage_before:
+			clean_guests += 1
 		player.heal(BOSS_HEALTH)
 		get_tree().call_group("hud", "slam", "%s RANK" % Bosses.get_rank(player.stats.damage_taken - damage_before), "%s HAS LEFT" % piece.title))
 	get_tree().call_group("hud", "show_banner", piece.title, piece.hint)
@@ -380,6 +392,9 @@ func _pick_position() -> Vector2:
 	scale = get_viewport_rect().size / Vector2(1920, 1080)
 	# Near a wall, part of the path is outside the arena.
 	for i in 300:
+		if i == 150:
+			# That side is behind a wall by now.
+			side = -1.0
 		var ratio: float = randf() if side < 0.0 else fposmod(side + randf_range(-GROUP_SPREAD, GROUP_SPREAD), 1.0)
 		path_follow_node.progress_ratio = ratio
 		if Rect2(-Arena.HALF_SIZE, Arena.HALF_SIZE * 2.0).has_point(marker_node.global_position):

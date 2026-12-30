@@ -11,9 +11,9 @@ var since_turn: float = 0.0
 
 ## Two neighbours, as in a real trill.
 func _pick_notes() -> Array[Note]:
-	var first: int = randi_range(0, tones.size() - 1)
-	other = Note.new(tones[(first + 1) % tones.size()])
-	return [Note.new(tones[first])]
+	var first: int = tones.pick_random()
+	other = Note.new(_get_neighbour(first, 1))
+	return [Note.new(first)]
 
 
 func _process(delta: float) -> void:
@@ -40,12 +40,13 @@ func _draw() -> void:
 		return
 	_draw_rush()
 	var color: Color = notes[0].get_color()
+	# When it turns. Under the head, or it would cross out the key.
+	draw_arc(Vector2.ZERO, 49.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - since_turn / SECONDS_PER_TURN), 40, Color(other.get_color(), 0.9), 5.0, true)
 	var turned: float = clampf(since_turn / 0.18, 0.0, 1.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(lerpf(0.15, 1.0, turned), 1.0))
 	_draw_head(Vector2.ZERO, 38.0, notes[0])
 	draw_set_transform(Vector2.ZERO)
-	# What comes next, and when.
-	draw_arc(Vector2.ZERO, 49.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - since_turn / SECONDS_PER_TURN), 40, Color(other.get_color(), 0.9), 5.0, true)
+	# What comes next.
 	draw_circle(Vector2(0, -66), 13.0, Color(other.get_color(), 0.35), true, -1.0, true)
 	_draw_text(Vector2(0, -66), other.get_display_name(), 15, other.get_color().lerp(Color.WHITE, 0.4))
 	_draw_text(Vector2(0, -92), "tr~", 20, color)

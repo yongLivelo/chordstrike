@@ -19,7 +19,8 @@ func drop() -> void:
 
 
 func _process(delta: float) -> void:
-	age += delta
+	# The game may have been paused in slow motion.
+	age += delta / Engine.time_scale
 	queue_redraw()
 
 

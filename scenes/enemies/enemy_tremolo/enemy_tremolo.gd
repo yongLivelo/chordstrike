@@ -37,6 +37,7 @@ func _get_walk_velocity(direction: Vector2) -> Vector2:
 func _draw() -> void:
 	if notes.is_empty():
 		return
+	_draw_rush()
 	draw_set_transform(Vector2(randf_range(-3, 3), randf_range(-3, 3)))
 	var color: Color = notes[0].get_color()
 	_draw_stem(36.0, 0, color)

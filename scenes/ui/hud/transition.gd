@@ -4,6 +4,7 @@ extends Control
 ## The mouse steers and the notes light up the walls, so it is still the player who flies.
 
 const Ship = preload("res://scenes/player/ship.gd")
+const Bosses = preload("res://scenes/story/bosses.gd")
 const FONT: Font = preload("res://assets/fonts/orbitron_bold.tres")
 const CLOSE_SECONDS: float = 0.35
 const RUSH_SECONDS: float = 0.2
@@ -20,6 +21,9 @@ const FONT_SIZE: int = 170
 const SUBTITLE_SIZE: int = 44
 ## The title comes from far away in this time.
 const HIT_SECONDS: float = 0.22
+## How far down the title is. In the arena it has to leave room for the ship.
+const TUNNEL_HEIGHT: float = 0.4
+const ARENA_HEIGHT: float = 0.24
 const STEER_SPEED: float = 9.0
 const PULSE_SPEED: float = 2.6
 const RAYS: int = 12
@@ -40,6 +44,9 @@ var steered: Vector2 = Vector2.ZERO
 var pulse_radius: float = 9.0
 var title: String = ""
 var subtitle: String = ""
+var title_hold: float = HOLD_SECONDS
+## A rank has its own color, all other titles have all of them.
+var rank_color: Color = Color.TRANSPARENT
 ## Seconds since the title came.
 var age: float = 0.0
 
@@ -90,9 +97,11 @@ func arrive(stage: int, new_title: String, new_subtitle: String) -> void:
 
 
 ## Only the title.
-func slam(new_title: String, new_subtitle: String = "") -> void:
+func slam(new_title: String, new_subtitle: String = "", hold: float = HOLD_SECONDS) -> void:
 	title = new_title
 	subtitle = new_subtitle
+	title_hold = hold
+	rank_color = Bosses.RANK_COLORS.get(title.trim_suffix(" RANK"), Color.TRANSPARENT)
 	age = 0.0
 
 
@@ -124,7 +133,7 @@ func _process(delta: float) -> void:
 	steered = steered.lerp(aim * size * Vector2(0.7, 0.25), 1.0 - exp(-STEER_SPEED * delta))
 	if title:
 		age += delta
-		if age > BRAKE_SECONDS + HOLD_SECONDS + BLAST_SECONDS:
+		if age > BRAKE_SECONDS + title_hold + BLAST_SECONDS:
 			title = ""
 	_update()
 
@@ -187,13 +196,13 @@ func _draw_exhaust() -> void:
 ## It rushes in from the far end of the tunnel, floats, and is torn apart when the ship breaks through.
 func _draw_title() -> void:
 	var coming: float = ease(clampf(age / HIT_SECONDS, 0.0, 1.0), 2.5)
-	var leaving: float = clampf((age - BRAKE_SECONDS - HOLD_SECONDS) / BLAST_SECONDS, 0.0, 1.0)
+	var leaving: float = clampf((age - BRAKE_SECONDS - title_hold) / BLAST_SECONDS, 0.0, 1.0)
 	# A dent where it stops, then slowly closer.
 	var hit: float = maxf(age - HIT_SECONDS, 0.0)
 	var zoom: float = lerpf(0.03, 1.0, coming) + 0.22 * exp(-hit * 9.0) * sin(hit * 22.0) + hit * 0.06 + pow(leaving, 3.0) * 5.0
 	var alpha: float = coming * (1.0 - leaving * leaving)
 	var far_end: Vector2 = size / 2.0 + (_get_bend() * size.y if tunnel_node.visible else Vector2.ZERO)
-	var middle: Vector2 = far_end.lerp(size * Vector2(0.5, 0.4), coming)
+	var middle: Vector2 = far_end.lerp(size * Vector2(0.5, TUNNEL_HEIGHT if tunnel_node.visible else ARENA_HEIGHT), coming)
 	var ink: Color = Color(0.03, 0.02, 0.08, alpha)
 
 	var baseline: float = (FONT.get_ascent(FONT_SIZE) - FONT.get_descent(FONT_SIZE)) / 2.0
@@ -205,7 +214,7 @@ func _draw_title() -> void:
 		var center: Vector2 = Vector2(x + width / 2.0, leaving * leaving * (-90.0 if i % 2 else 90.0))
 		var at: Vector2 = Vector2(-width / 2.0, baseline)
 		x += width
-		var color: Color = Color.from_hsv(fposmod(i * 0.08 - age * 0.5, 1.0), 0.5, 1.0, alpha)
+		var color: Color = Color(rank_color, alpha) if rank_color.a else Color.from_hsv(fposmod(i * 0.08 - age * 0.5, 1.0), 0.5, 1.0, alpha)
 		draw_set_transform(middle + center * zoom, tilt, Vector2.ONE * zoom)
 		for depth in [3, 2, 1]:
 			draw_string(FONT, at + Vector2(0, 7.0 * depth), title[i], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(color.darkened(0.2 + 0.18 * depth), alpha))

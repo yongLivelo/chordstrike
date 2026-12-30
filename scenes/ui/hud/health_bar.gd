@@ -8,11 +8,14 @@ var health: int = 0
 var base_health: int = 1
 ## 1 right after losing health, fading to 0.
 var flash: float = 0.0
+## Which health the last hit took: only these blocks light up red, or an empty bar would look like a full one.
+var lost_from: int = 0
 
 
 func show_health(cur_health: int, max_health: int) -> void:
 	if cur_health < health:
 		flash = 1.0
+		lost_from = health
 	health = cur_health
 	base_health = max_health
 	queue_redraw()
@@ -32,6 +35,6 @@ func _draw() -> void:
 		var block: PackedVector2Array = [
 			Vector2(left + SLANT, 0), Vector2(left + SLANT + width, 0), Vector2(left + width, size.y), Vector2(left, size.y),
 		]
-		var fill: Color = color.lerp(Color.WHITE, flash) if i < health else Color(0.5, 0.5, 0.8, 0.16).lerp(Color(1, 0.2, 0.2, 0.8), flash)
+		var fill: Color = color.lerp(Color.WHITE, flash) if i < health else Color(0.5, 0.5, 0.8, 0.16).lerp(Color(1, 0.2, 0.2, 0.8), flash if i < lost_from else 0.0)
 		draw_colored_polygon(block, fill)
 		draw_polyline(block + PackedVector2Array([block[0]]), fill, 1.5, true)

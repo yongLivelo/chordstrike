@@ -4,6 +4,7 @@ extends Node
 ## by far on every difficulty, and easy has to stay easy for a beginner.
 ##     godot --headless --fixed-fps 30 res://tests/Bot.tscn -- [stand|run|kite] [easy|normal|hard] [beginner] [runs] [from=seed]
 ## With story=3, boss=5, concert or tutorial it plays that instead, and tells whether it got to the end.
+## With with=rubato,cadence it owns these duets and what they need from the start, to see how strong they are.
 ## Without a style or a difficulty it plays all of them, one after the other. That takes a few minutes.
 
 signal finished
@@ -12,6 +13,8 @@ const Director = preload("res://scenes/story/director.gd")
 const EnemySilence = preload("res://scenes/enemies/enemy_silence/enemy_silence.gd")
 const Menu = preload("res://scenes/ui/menu/menu.gd")
 const Hazard = preload("res://scenes/enemies/enemy_piece/hazard.gd")
+const Home = preload("res://scenes/story/rules/home.gd")
+const Storm = preload("res://scenes/story/rules/storm.gd")
 const LEVEL: String = "res://scenes/levels/level_test/LevelTest.tscn"
 const STYLES: Array[String] = ["stand", "run", "kite"]
 const DIFFICULTIES: Array[String] = ["easy", "normal", "hard"]
@@ -29,6 +32,8 @@ const STEP_SECONDS: float = 0.34
 const STEP: float = 330.0
 ## Closer than this, an enemy is shot at even if that wakes a Rest.
 const BITING_DISTANCE: float = 330.0
+## With so many notes behind it, it flies them home.
+const TAIL: int = 4
 
 var style: String
 ## What it plays, and which chapter or boss of it.
@@ -50,6 +55,7 @@ var stepping: float
 var way_out: Vector2
 var heading: float = 0.0
 var look_in: float
+var gifts: PackedStringArray = []
 var chord: Array[Note] = []
 
 
@@ -70,6 +76,8 @@ func _ready() -> void:
 			mode = Director.mode.TUTORIAL
 		elif word == "concert":
 			mode = Director.mode.CONCERT
+		elif word.begins_with("with="):
+			gifts = word.trim_prefix("with=").split(",")
 		elif word.begins_with("from="):
 			first = int(word.trim_prefix("from="))
 		elif word == "beginner":
@@ -108,6 +116,9 @@ func _ready() -> void:
 func _play(difficulty: int, run: int) -> void:
 	Settings.set_value("difficulty", difficulty)
 	if mode != Director.mode.ENDLESS:
+		# What the run before has won would count for this one too.
+		for key in ["story_chapter", "bosses_beaten", "tutorial_done"]:
+			Settings.set_value(key, Settings.defaults[key])
 		Director.current_mode = mode
 		Director.chapter = chapter
 		Menu.skip_title = true
@@ -121,6 +132,9 @@ func _play(difficulty: int, run: int) -> void:
 	player = get_tree().get_first_node_in_group("players")
 	generator = player.get_node("Path2D")
 	director = get_tree().current_scene.get_node("Director")
+	for duet in gifts:
+		for id: String in Player.Upgrades.LIST[duet].needs + [duet]:
+			player.add_upgrade(id)
 	is_won = false
 	generator.random.seed = run
 	generator.spawned.connect(func(new_enemy: EnemyNote) -> void: new_enemy.died.connect(func() -> void: kills += 1))
@@ -146,6 +160,8 @@ func _play(difficulty: int, run: int) -> void:
 
 func _process(delta: float) -> void:
 	time += delta
+	# The music plays in real time and the bot doesn't: a boss would wait half a minute for its next beat.
+	Audio.counts_beats = not Audio.is_boss
 	if player.stats.health == 0 or time >= LONGEST:
 		finished.emit()
 		return
@@ -175,7 +191,9 @@ func _process(delta: float) -> void:
 		_move_mouse(real)
 		return
 	# Whoever only runs from the horde still has to get to it.
-	if style != "run" or generator.is_practising:
+	if _get_errand() != Vector2.INF and style != "stand":
+		enemy = null
+	elif style != "run" or generator.is_practising:
 		_shoot()
 	if style != "stand":
 		_walk()
@@ -192,7 +210,7 @@ func _follow_lesson() -> bool:
 		return true
 	if button_down:
 		_press_mouse(false)
-	if get_tree().current_scene.get_node("Hud").task_node.text == "FLASH" and player.flash_cooldown_node.is_stopped():
+	if get_tree().current_scene.get_node("Hud").task_node.text.ends_with("FLASH") and player.flash_cooldown_node.is_stopped():
 		_press_key(KEY_F)
 	return false
 
@@ -206,6 +224,21 @@ func _has_won() -> bool:
 		Director.mode.BOSS:
 			return Settings.get_value("bosses_beaten").size() > 0
 	return director.pieces_played == Director.Bosses.LIST.size()
+
+
+## Where a chapter of the story wants the ship to be: home, at a note that got lost, or out of the storm.
+func _get_errand() -> Vector2:
+	var rule: Node2D = director.rule
+	if not is_instance_valid(rule) or rule.is_over:
+		return Vector2.INF
+	if rule is Storm and player.global_position.length() > rule.radius - 150.0:
+		return Vector2.ZERO
+	if rule is Home:
+		if rule.tail.size() >= TAIL or rule.tail.size() + director.progress >= Story.CHAPTERS[chapter].amount:
+			return rule.global_position
+		if rule.lost:
+			return rule.lost[0].place
+	return Vector2.INF
 
 
 ## What is about to hurt it there, within so many seconds.
@@ -289,6 +322,7 @@ func _walk() -> void:
 	# In front of a Rest there is nothing to shoot, only to keep away.
 	var is_waiting: bool = enemy == null
 	var is_leaving: bool = enemies and (style == "run" and not generator.is_practising or stepping > 0.0 or is_waiting and _get_distance(enemies[0]) < SAFE_DISTANCE)
+	is_leaving = is_leaving or _get_errand() != Vector2.INF
 	if _is_dangerous(player.global_position, 0.9):
 		is_leaving = true
 		stepping = maxf(stepping, 0.3)
@@ -308,6 +342,7 @@ func _walk() -> void:
 
 func _find_way_out(enemies: Array) -> void:
 	var least: float = INF
+	var errand: Vector2 = _get_errand()
 	for i in 48:
 		var direction: Vector2 = Vector2.from_angle(TAU / 24.0 * i)
 		# Between two hazards there is often only room for a small step.
@@ -317,6 +352,10 @@ func _find_way_out(enemies: Array) -> void:
 			var place: Vector2 = player.global_position + direction * step * share
 			var into_wall: Vector2 = (place.abs() - Arena.HALF_SIZE + Vector2(170, 170)).max(Vector2.ZERO)
 			danger += into_wall.length() / 60.0
+			if errand != Vector2.INF:
+				danger += place.distance_to(errand) / 120.0
+			if director.rule is Storm and director.rule.contains(place):
+				danger += 4.0
 			if _is_dangerous(place, 1.0):
 				danger += 6.0
 			for other: EnemyNote in enemies:

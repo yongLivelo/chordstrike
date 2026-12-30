@@ -8,8 +8,11 @@ enum screen {
 }
 const Director = preload("res://scenes/story/director.gd")
 const Bosses = preload("res://scenes/story/bosses.gd")
+const Goals = preload("res://scenes/player/goals.gd")
 const BEATEN_COLOR: Color = Color(0.4, 1.0, 0.75)
 const GAME_OVER_DELAY: float = 1.3
+## A click this soon was still meant for the ship, and must not hit QUIT.
+const CLICK_GUARD: float = 0.35
 ## On the title the gap leaves room for the ship, which is in the middle of the screen.
 const TITLE_GAP: float = 220.0
 const GAP: float = 24.0
@@ -56,10 +59,15 @@ static var opens_bosses: bool = false
 @onready var boss_list_node: Control = $Bosses/Panel/List/Buttons
 @onready var keys_node: Control = $Keys
 @onready var key_list_node: Control = $Keys/Panel/List/Buttons
+@onready var goals_node: Control = $Goals
+@onready var goals_button_node: Button = $Main/List/Buttons/Goals
+@onready var run_node: Control = $Main/List/Run
 
 var current: screen
 var is_best: bool = false
 var panel_tween: Tween
+## What opened the panel, and is highlighted again after it.
+var opener: Control
 ## The action that gets the next key that is pressed.
 var waiting_action: String = ""
 
@@ -78,14 +86,22 @@ func _ready() -> void:
 			_show_keys())
 	_show_keys()
 	_setup_settings()
+	if _is_new():
+		# Whoever is new starts at the top left.
+		buttons_node.move_child(tutorial_node, story_node.get_index())
+	for button: Button in buttons_node.get_children():
+		button.focus_entered.connect(_describe.bind(button))
+	var shows_bosses: bool = opens_bosses
+	# Also when a restart came before the title did.
+	opens_bosses = false
 	if skip_title:
 		skip_title = false
 		_close()
 		director.start()
 	else:
 		_open(screen.TITLE)
-		if opens_bosses:
-			opens_bosses = false
+		if shows_bosses:
+			bosses_button_node.grab_focus()
 			_on_bosses_pressed()
 
 
@@ -98,6 +114,9 @@ func _notification(what: int) -> void:
 
 ## While a button in the list of keys waits for its new one.
 func _input(event: InputEvent) -> void:
+	if visible and current != screen.TITLE and title_node.age < CLICK_GUARD and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
+		return
 	if not waiting_action or not event.is_pressed() or not (event is InputEventKey or event is InputEventMouseButton):
 		return
 	var key: int = event.physical_keycode if event is InputEventKey else -event.button_index
@@ -130,8 +149,10 @@ func _show_keys() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("pause"):
 		return
-	if settings_node.visible or chapters_node.visible or bosses_node.visible or keys_node.visible:
+	if settings_node.visible or chapters_node.visible or bosses_node.visible or keys_node.visible or goals_node.visible:
 		_show_main()
+	elif visible and current == screen.GAME_OVER and title_node.age > CLICK_GUARD:
+		_on_main_menu_pressed()
 	elif visible and current == screen.PAUSE:
 		_close()
 	elif not visible and player.stats.health:
@@ -143,27 +164,33 @@ func _open(which: screen) -> void:
 	_save_best()
 	current = which
 	title_node.text = ["CHORDSTRIKE", "PAUSED", "GAME OVER"][which]
-	if which == screen.TITLE and not Settings.get_value("tutorial_done"):
-		subtitle_node.text = "NEW HERE? START WITH THE TUTORIAL."
 	title_node.drop()
 	drifting_notes_node.visible = which == screen.TITLE
 	subtitle_node.visible = which != screen.PAUSE
-	results_node.visible = which == screen.GAME_OVER or which == screen.PAUSE and director.generator.is_endless
+	results_node.add_theme_font_size_override("font_size", 24 if which == screen.PAUSE else 30)
+	if which == screen.PAUSE:
+		# What there is to do, for whoever comes back after a while. Empty in endless mode.
+		results_node.text = "\n".join([director.hud.task_node.text, director.hud.task_hint_node.text]).strip_edges()
+	results_node.visible = which == screen.GAME_OVER or which == screen.PAUSE and (director.generator.is_endless or results_node.text != "")
 	if which == screen.PAUSE and director.generator.is_endless:
-		var taken: PackedStringArray = director.hud.upgrades_node.text.split("\n")
-		results_node.text = "STAGE  %d" % director.generator.stage
+		var taken: PackedStringArray = director.hud.upgrades_node.text.split("\n", false)
+		# In the first second the flight to stage 1 has not begun.
+		results_node.text = "STAGE  %d" % maxi(director.generator.stage, 1)
 		# Many of them would push the buttons off the screen in a list.
-		for i in range(0, taken.size(), 4):
-			results_node.text += "\n" + "     ".join(taken.slice(i, i + 4))
+		for i in range(0, taken.size(), 7):
+			results_node.text += "\n" + "     ".join(taken.slice(i, i + 7))
+	run_node.visible = which == screen.GAME_OVER and director.generator.is_endless
 	gap_node.custom_minimum_size.y = TITLE_GAP if which == screen.TITLE else GAP
 	dim_node.color.a = [0.25, 0.72, 0.86][which]
-	buttons_node.custom_minimum_size.x = TITLE_WIDTH if which == screen.TITLE else BUTTON_WIDTH
+	buttons_node.custom_minimum_size.x = BUTTON_WIDTH if which == screen.PAUSE else TITLE_WIDTH
 	resume_node.visible = which == screen.PAUSE
 	for button in [story_node, bosses_button_node, endless_node, tutorial_node]:
 		button.visible = which == screen.TITLE
+	goals_button_node.visible = which == screen.TITLE or which == screen.GAME_OVER and director.generator.is_endless
 	restart_node.visible = which != screen.TITLE
 	restart_node.text = "PLAY AGAIN" if which == screen.GAME_OVER else "RESTART"
 	main_menu_node.visible = which != screen.TITLE
+	_link_buttons()
 	get_tree().call_group("hud", "hide")
 	Pointer.set_aiming(false)
 	if which == screen.TITLE:
@@ -177,6 +204,40 @@ func _open(which: screen) -> void:
 	_show_main()
 
 
+## Left and right go through all buttons in the order they are read, over the end of a row and back to the start.
+func _link_buttons() -> void:
+	var shown: Array = buttons_node.get_children().filter(func(button: Button) -> bool: return button.visible)
+	for i in shown.size():
+		shown[i].focus_neighbor_left = shown[i].get_path_to(shown[i - 1])
+		shown[i].focus_neighbor_right = shown[i].get_path_to(shown[(i + 1) % shown.size()])
+
+
+## On the title, the line under the name of the game says what is behind the highlighted button.
+func _describe(button: Button) -> void:
+	if current != screen.TITLE:
+		return
+	match button:
+		story_node:
+			var reached: int = Settings.get_value("story_chapter")
+			subtitle_node.text = "THE WORLD LOST ITS SONG. GO AND GET IT BACK."
+			if reached >= Story.CHAPTERS.size():
+				subtitle_node.text = "THE WORLD HUMS AGAIN. PLAY IT ONCE MORE?"
+			elif reached > 0:
+				subtitle_node.text = "NEXT: CHAPTER %d, %s" % [reached + 1, Story.CHAPTERS[reached].title]
+		bosses_button_node:
+			subtitle_node.text = "NINE FAMOUS PIECES OF MUSIC. THEY HIT BACK."
+		endless_node:
+			var difficulty: int = clampi(Settings.get_value("difficulty"), 0, 2)
+			var best: int = Settings.get_value(Settings.BEST_SCORES[difficulty])
+			subtitle_node.text = "HOW LONG CAN YOU LAST?" + ("  BEST ON %s: %d" % [LEVEL_NAMES.difficulty[difficulty], best] if best else "")
+		tutorial_node:
+			subtitle_node.text = "PLAY THE NOTE. STRIKE THE CHORD." if Settings.get_value("tutorial_done") else "NEW HERE? START WITH THIS. NO MUSIC LESSONS NEEDED."
+		goals_button_node:
+			subtitle_node.text = "%d OF %d REACHED. GOOD REASONS FOR ONE MORE RUN." % [Goals.count_reached(), Goals.LIST.size()]
+		_:
+			subtitle_node.text = {"Settings": "TOO FAST? TOO LOUD? TOO SHINY?", "Keys": "PUT EVERY NOTE WHERE YOUR FINGERS ARE.", "Quit": "ONE MORE SONG FIRST?"}.get(String(button.name), "")
+
+
 func _close() -> void:
 	hide()
 	get_tree().call_group("hud", "show")
@@ -185,24 +246,34 @@ func _close() -> void:
 	get_tree().paused = false
 
 
+## Whoever has got through a chapter doesn't need to be told where to begin.
+func _is_new() -> bool:
+	return not Settings.get_value("tutorial_done") and Settings.get_value("story_chapter") == 0
+
+
 func _show_main() -> void:
 	settings_node.hide()
 	chapters_node.hide()
 	bosses_node.hide()
 	keys_node.hide()
+	goals_node.hide()
 	main_node.show()
 	_fade_in(main_node)
 	controls_node.visible = current != screen.GAME_OVER
 	match current:
 		screen.TITLE:
-			(story_node if Settings.get_value("tutorial_done") else tutorial_node).grab_focus()
+			(tutorial_node if _is_new() else story_node).grab_focus()
 		screen.PAUSE:
 			resume_node.grab_focus()
 		screen.GAME_OVER:
 			restart_node.grab_focus()
+	if opener:
+		opener.grab_focus()
+		opener = null
 
 
 func _show_panel(panel: Control) -> void:
+	opener = get_viewport().gui_get_focus_owner()
 	main_node.hide()
 	controls_node.hide()
 	panel.show()
@@ -212,7 +283,8 @@ func _show_panel(panel: Control) -> void:
 func _fade_in(panel: Control) -> void:
 	if panel_tween:
 		panel_tween.custom_step(1.0)
-	panel_tween = create_tween().set_parallel()
+	# The game may have been paused in slow motion.
+	panel_tween = create_tween().set_parallel().set_ignore_time_scale()
 	panel_tween.tween_property(panel, "modulate:a", 1.0, 0.16).from(0.0)
 	panel_tween.tween_property(panel, "position:y", 0.0, 0.2).from(26.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
@@ -225,7 +297,7 @@ func _setup_chapters() -> void:
 		button.disabled = i > reached
 		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
 		button.text = "%d   %s" % [i + 1, "?" if button.disabled else Story.CHAPTERS[i].title]
-		var rank: String = Settings.get_value("story_ranks").get(Story.CHAPTERS[i].title, "")
+		var rank: String = str(Settings.get_value("story_ranks").get(Story.CHAPTERS[i].title, ""))
 		if rank in Bosses.RANKS and not button.disabled:
 			button.text += "   " + rank
 			button.add_theme_color_override("font_color", Bosses.RANK_COLORS[rank])
@@ -244,7 +316,7 @@ func _setup_bosses() -> void:
 		if title in beaten:
 			count += 1
 			# Those that were beaten before there were ranks have none.
-			var rank: String = ranks.get(title, "")
+			var rank: String = str(ranks.get(title, ""))
 			button.text += "   " + (rank if rank in Bosses.RANKS else "*")
 			button.add_theme_color_override("font_color", Bosses.RANK_COLORS.get(rank, BEATEN_COLOR))
 		button.pressed.connect(_start.bind(Director.mode.BOSS, i))
@@ -257,6 +329,7 @@ func _setup_bosses() -> void:
 func _start(which: Director.mode, chapter: int = 0) -> void:
 	Director.current_mode = which
 	Director.chapter = chapter
+	Director.told = ""
 	_on_restart_pressed()
 
 
@@ -272,12 +345,26 @@ func _setup_settings() -> void:
 				_show_value(control, key)
 				_update_sliders()
 				Audio.play("sfx/ui_move"))
+			_show_focus(control)
 		else:
 			control.button_pressed = Settings.get_value(key)
 			control.toggled.connect(func(pressed: bool) -> void:
 				Settings.set_value(key, pressed)
 				_update_sliders())
 	_update_sliders()
+
+
+## A slider has no frame of its own, and at zero nothing of it would light up. So its row gets the frame of a switch.
+func _show_focus(slider: Range) -> void:
+	var row: Control = slider.get_parent()
+	slider.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and event.relative and slider.editable:
+			slider.grab_focus())
+	slider.focus_entered.connect(row.queue_redraw)
+	slider.focus_exited.connect(row.queue_redraw)
+	row.draw.connect(func() -> void:
+		if slider.has_focus():
+			row.draw_style_box(row.get_theme_stylebox("focus", "CheckButton"), Rect2(Vector2.ZERO, row.size)))
 
 
 ## Every slider has a label next to it.
@@ -317,6 +404,7 @@ func _get_best_key() -> String:
 
 ## Whether this run is a new record, which is saved whenever play stops.
 func _save_best() -> bool:
+	director.generator.goals.save()
 	# Another window of the game may have set a better one since.
 	Settings.config.load(Settings.path)
 	var best: int = Settings.get_value(_get_best_key())
@@ -334,19 +422,31 @@ func _on_player_died() -> void:
 	var lines: PackedStringArray = []
 	if Director.current_mode == Director.mode.STORY:
 		subtitle_node.text = Story.CHAPTERS[Director.chapter].title
+		# How close it was.
+		lines.append(director.hud.task_node.text)
 	elif Director.current_mode == Director.mode.CONCERT:
 		subtitle_node.text = "%d OF %d PIECES" % [director.pieces_played, Bosses.LIST.size()]
 	elif Director.current_mode == Director.mode.BOSS:
 		subtitle_node.text = Bosses.LIST[Director.chapter].title
+		lines.append("%d OF %d PHRASES" % [director.progress, Bosses.LIST[Director.chapter].song.size()])
 	else:
 		subtitle_node.text = "SCORE  %d" % stats.score
 		lines.append("NEW BEST!" if _save_best() else "BEST  %d" % Settings.get_value(_get_best_key()))
-		lines.append("STAGE  %d" % director.generator.stage)
-	var seconds: int = int(stats.time_survived)
-	lines.append("TIME  %d:%02d" % [seconds / 60, seconds % 60])
-	lines.append("MAX COMBO  %d" % stats.max_combo)
-	lines.append("LONGEST ON THE BEAT  %d" % stats.max_groove)
-	lines.append("ACCURACY  %d%%" % roundi(stats.get_accuracy() * 100.0))
+		if player.get_verdict():
+			lines.append(player.get_verdict() + " ON STAGE %d" % maxi(director.generator.stage, 1))
+		run_node.show_run(director.generator.goals, stats, player.upgrades, player.killer.hint if player.get_verdict() else "")
+	if not director.generator.is_endless:
+		var seconds: int = int(stats.time_survived)
+		lines.append("TIME  %d:%02d" % [seconds / 60, seconds % 60])
+		lines.append("MAX COMBO  %d" % stats.max_combo)
+		if stats.max_groove:
+			lines.append("LONGEST ON THE BEAT  %d" % stats.max_groove)
+		lines.append("ACCURACY  %d%%" % roundi(stats.get_accuracy() * 100.0))
+		# What would have helped.
+		if player.get_verdict():
+			lines.append("\n%s\n%s" % [player.get_verdict(), player.killer.hint])
+		if Director.current_mode == Director.mode.STORY and Settings.get_value("difficulty") != Settings.difficulty_level.EASY:
+			lines.append("Too fast? There is an easy one in the settings.")
 	results_node.text = "\n".join(lines)
 	_open(screen.GAME_OVER)
 
@@ -394,12 +494,19 @@ func _on_settings_pressed() -> void:
 	_show_value(camera_node, "camera")
 	_update_sliders()
 	_show_panel(settings_node)
-	back_node.grab_focus()
+	(settings_list_node.find_child("MasterVolume") as Slider).grab_focus()
 
 
 func _on_keys_pressed() -> void:
 	_show_panel(keys_node)
-	($Keys/Panel/List/Back as Button).grab_focus()
+	(key_list_node.get_child(0) as Button).grab_focus()
+
+
+func _on_goals_pressed() -> void:
+	$Goals/Panel/List/All.refresh()
+	($Goals/Panel/List/Reached as Label).text = "%d OF %d REACHED     THEY COUNT IN ENDLESS MODE" % [Goals.count_reached(), Goals.LIST.size()]
+	_show_panel(goals_node)
+	($Goals/Panel/List/Back as Button).grab_focus()
 
 
 func _on_reset_keys_pressed() -> void:

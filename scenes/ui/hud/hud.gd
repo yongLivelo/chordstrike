@@ -7,7 +7,7 @@ const COMBO_MILESTONE: int = 10
 const MILESTONES: Array[String] = ["NICE", "SMOOTH", "GROOVY", "BRILLIANT", "VIRTUOSO", "MAESTRO", "LEGENDARY"]
 const Upgrades = preload("res://scenes/player/upgrades.gd")
 ## Who can speak in the story, and in which color. Lines without a name are told by nobody.
-const SPEAKERS: Dictionary = {"THE SILENCE": Color(0.7, 0.72, 0.95), "A NOTE": Color(1.0, 0.85, 0.35), "THE CONDUCTOR": Color(1.0, 0.5, 0.45)}
+const SPEAKERS: Dictionary = {"THE SILENCE": Color(0.7, 0.72, 0.95), "???": Color(0.7, 0.72, 0.95), "A NOTE": Color(1.0, 0.85, 0.35), "THE CONDUCTOR": Color(1.0, 0.5, 0.45)}
 const DIALOG_COLOR: Color = Color(0.42, 0.36, 0.85, 0.7)
 const LETTERS_PER_SECOND: float = 55.0
 
@@ -30,6 +30,7 @@ const LETTERS_PER_SECOND: float = 55.0
 @onready var dialog_node: Control = $Control/Dialog
 @onready var dialog_text_node: Label = $Control/Dialog/List/Text
 @onready var dialog_key_node: Label = $Control/Dialog/List/Key
+@onready var boss_bar_node: Control = $Control/BossBar
 @onready var fade_node: ColorRect = $Fade
 @onready var transition_node: Control = $Transition
 
@@ -41,6 +42,7 @@ var best: int = 0
 var has_beaten_best: bool = false
 const BEST_COLOR: Color = Color(1.0, 0.84, 0.3)
 var health: int = 0
+var last_combo: int = 0
 var banner_tween: Tween
 ## Title and hint of the banner that stays, and of the one that waits for it to end.
 var held_banner: Array[String] = []
@@ -53,7 +55,7 @@ var dialog_tween: Tween
 
 func _ready() -> void:
 	banner_node.modulate.a = 0.0
-	dialog_key_node.text = "SPACE  >"
+	dialog_key_node.text = "SPACE OR CLICK  >"
 	best = Settings.get_value(Settings.BEST_SCORES[clampi(Settings.get_value("difficulty"), 0, 2)])
 	best_node.text = "BEST %d" % best
 	var player = get_tree().get_first_node_in_group("players")
@@ -104,7 +106,9 @@ func _on_combo_change(cur_combo: int) -> void:
 	multiplier_node.text = "SCORE ×%.1f" % stats.get_multiplier()
 	combo_node.modulate = Color.from_hsv(fposmod(0.5 + cur_combo * 0.015, 1.0), minf(cur_combo * 0.05, 0.6), 1.0)
 
-	var is_milestone: bool = cur_combo > 0 and cur_combo % COMBO_MILESTONE == 0
+	# On the beat a combo can jump over the ten, and one that was halved down to it is nothing to celebrate.
+	var is_milestone: bool = cur_combo / COMBO_MILESTONE > last_combo / COMBO_MILESTONE
+	last_combo = cur_combo
 	if is_milestone:
 		Audio.play("sfx/combo_milestone")
 		combo_node.text = "%s  %d" % [MILESTONES[mini(cur_combo / COMBO_MILESTONE, MILESTONES.size()) - 1], cur_combo]
@@ -130,6 +134,10 @@ func show_upgrades(owned: Dictionary) -> void:
 
 ## With little health left the edges of the screen beat like a heart, in time with the music.
 func _process(_delta: float) -> void:
+	# A big title and the cards have words of their own in that place.
+	banner_node.visible = not card_picker_node.visible and transition_node.title.is_empty()
+	# A boss is named above its bar, and what is said about it should cover as little of the fight as possible.
+	banner_title_node.visible = not (boss_bar_node.visible and held_banner and banner_title_node.text == held_banner[0])
 	if health > 0 and health <= LOW_HEALTH and (overlay_tween == null or not overlay_tween.is_running()):
 		damage_overlay_node.modulate.a = 0.3 + 0.35 * Audio.get_beat_pulse()
 
@@ -195,6 +203,7 @@ func slam(title: String, subtitle: String) -> void:
 
 func _raise_banner(title: String, hint: String) -> void:
 	banner_title_node.text = title
+	banner_title_node.modulate = SPEAKERS.get(title, Color.WHITE)
 	banner_hint_node.text = hint
 	banner_tween = _restart(banner_tween)
 	banner_tween.tween_property(banner_node, "modulate:a", 1.0, 0.2)
@@ -243,7 +252,11 @@ func say(text: String) -> void:
 
 ## Before anything else gets the key.
 func _input(event: InputEvent) -> void:
-	if not dialog_node.visible or not event.is_action_pressed("ui_accept"):
+	if not dialog_node.visible:
+		return
+	# Next to the box a click still moves the ship.
+	var is_clicked: bool = event.is_action_pressed("move") and dialog_node.get_global_rect().has_point(Pointer.get_screen_position())
+	if not is_clicked and not event.is_action_pressed("ui_accept"):
 		return
 	get_viewport().set_input_as_handled()
 	Audio.play("sfx/ui_move")

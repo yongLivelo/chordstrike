@@ -27,6 +27,7 @@ func _get_corner(index: int) -> Vector2:
 
 
 func _draw() -> void:
+	_draw_rush()
 	for i in notes.size():
 		for j in range(i + 1, notes.size()):
 			var points: PackedVector2Array = [_get_corner(i), _get_corner(j)]

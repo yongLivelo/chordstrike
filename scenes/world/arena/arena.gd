@@ -119,10 +119,11 @@ func _shock(at: Vector2, color: Color, radius: float) -> void:
 
 
 ## A light from one place to another that is gone at once.
-func streak(from: Vector2, to: Vector2, color: Color) -> void:
+func streak(from: Vector2, to: Vector2, color: Color, width: float = 70.0) -> void:
 	var line: Line2D = Line2D.new()
 	line.points = [from, to]
-	line.width = 70.0
+	line.width = width
+	line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	line.gradient = Gradient.new()
 	line.gradient.colors = [Color(color, 0.0), Color(color.lerp(Color.WHITE, 0.4), 0.9)]
 	line.material = unshaded_material

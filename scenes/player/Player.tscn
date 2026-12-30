@@ -120,6 +120,7 @@ texture_scale = 3.0
 
 [node name="Ship" type="Node2D" parent="." unique_id=1191302410]
 process_mode = 3
+material = SubResource("CanvasItemMaterial_wheel")
 script = ExtResource("4_ship")
 
 [node name="ChordWheel" type="Node2D" parent="." unique_id=1118852786]

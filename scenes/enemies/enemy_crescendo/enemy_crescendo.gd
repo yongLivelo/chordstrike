@@ -13,7 +13,8 @@ var radius: float = 30.0
 func _process(delta: float) -> void:
 	super(delta)
 	until_louder -= delta
-	if until_louder <= 0.0 and notes.size() < DYNAMICS.size():
+	# Without notes it has just been killed.
+	if until_louder <= 0.0 and notes and notes.size() < DYNAMICS.size():
 		until_louder = SECONDS_PER_STEP
 		notes.append(notes[0])
 		flash = 0.6
@@ -30,6 +31,7 @@ func _get_walk_velocity(direction: Vector2) -> Vector2:
 func _draw() -> void:
 	if notes.is_empty():
 		return
+	_draw_rush()
 	var color: Color = notes[0].get_color()
 	# The hairpin that marks a crescendo, opening toward where it is going.
 	var back: Vector2 = -velocity.normalized() if velocity else Vector2.LEFT

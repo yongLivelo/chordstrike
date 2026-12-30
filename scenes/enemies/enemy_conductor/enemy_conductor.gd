@@ -35,6 +35,12 @@ func _process(delta: float) -> void:
 		other.rush = RUSH_SECONDS
 
 
+## Keeping away must not take it out of the arena, where nobody can see it.
+func _physics_process(delta: float) -> void:
+	super(delta)
+	global_position = global_position.clamp(-Arena.HALF_SIZE, Arena.HALF_SIZE)
+
+
 func _get_walk_velocity(direction: Vector2) -> Vector2:
 	var distance: float = global_position.distance_to(player.global_position)
 	if _get_orchestra().is_empty():

@@ -33,7 +33,9 @@ static func get_key_name(action: String) -> String:
 		return "MIDDLE MOUSE" if -physical == MOUSE_BUTTON_MIDDLE else "MOUSE %d" % (-physical - 4)
 	# There is no keyboard to ask when the tests run without a display.
 	var label: int = physical if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_label_from_physical(physical)
-	return OS.get_keycode_string(label).to_upper()
+	# The sign itself, or a key would be called SEMICOLON. Only - and _ keep their names: capitalize() drops them.
+	var has_sign: bool = label > KEY_SPACE and label < 127 and label not in [KEY_MINUS, KEY_UNDERSCORE]
+	return char(label) if has_sign else OS.get_keycode_string(label).to_upper()
 
 
 ## The key for a note. A sharp is played by the natural below it, with Shift held.
@@ -97,12 +99,16 @@ func _draw_key(at: Vector2, width: float, title: String, key: String, color: Col
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(9)
 	draw_style_box(box, Rect2(at, Vector2(width, KEY_SIZE.y)))
-	_draw_centered(at + Vector2(width / 2.0, 42), title, 30 if width == KEY_SIZE.x else 24, color.lerp(Color.WHITE, maxf(brightness, 0.25)))
-	_draw_centered(at + Vector2(width / 2.0, 69), key, 17, Color(1, 1, 1, 0.7))
+	_draw_centered(at + Vector2(width / 2.0, 38), title, width, 30 if width == KEY_SIZE.x else 24, color.lerp(Color.WHITE, maxf(brightness, 0.25)))
+	_draw_centered(at + Vector2(width / 2.0, 67), key, width, 22, Color(1, 1, 1, 0.85))
 
 
-func _draw_centered(baseline: Vector2, text: String, font_size: int, color: Color) -> void:
+## Smaller if it doesn't fit, like BACKSPACE on the key of a note.
+func _draw_centered(baseline: Vector2, text: String, room: float, font_size: int, color: Color) -> void:
 	var font: Font = get_theme_default_font()
 	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if width > room - 8.0:
+		font_size = int(font_size * (room - 8.0) / width)
+		width = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	draw_string(font, baseline - Vector2(width / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 

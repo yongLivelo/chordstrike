@@ -17,10 +17,21 @@ const SHOVE_RADIUS: float = 260.0
 const SPACING: float = 80.0
 const SPREAD: float = 1.5
 const RUSH_SPEED: float = 2.0
+## Drawn without the lights of the floor: where a few of them met, they burned its letter out. It is as bright as the
+## ship's light would make it from one of these distances to the other, and only the target gets all of it.
+const UNSHADED: Material = preload("res://scenes/enemies/unshaded.tres")
+const LIT_FROM: float = 380.0
+const LIT_TO: float = 760.0
+const LIT: float = 0.9
+## Out in the dark it stays this much brighter than the floor, so that it can be seen coming.
+const DARK: float = 1.8
+## What a chord would not touch, and everybody but the last one after the ship is gone.
+const DIMMED: float = 0.3
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var collision_shape_node: CollisionShape2D = $CollisionShape2D
 @onready var player: Player = get_tree().get_first_node_in_group("players") as Player
+@onready var arena: Arena = get_tree().get_first_node_in_group("arena")
 @export var speed: int = 100
 @export var base_points: int = 100
 @export var damage: int = 1
@@ -50,12 +61,25 @@ var rush: float = 0.0
 
 func _ready() -> void:
 	notes = _pick_notes()
+	# A boss brings its own, and is always as bright as it can be.
+	if can_resonate:
+		material = UNSHADED
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.5)
 
 
 func _pick_notes() -> Array[Note]:
 	return [Note.new(tones.pick_random())]
+
+
+## The next of its tones in the scale, up with 1 and down with -1. C2 and C are the same place in it.
+func _get_neighbour(tone: int, way: int) -> int:
+	var scale_tones: Array = tones.duplicate()
+	scale_tones.sort()
+	var place: int = scale_tones.find(tone) + way
+	if scale_tones[posmod(place, scale_tones.size())] % 12 == tone % 12:
+		place += way
+	return scale_tones[posmod(place, scale_tones.size())]
 
 
 func note_shot_hit(note_shot: Node2D) -> void:
@@ -70,8 +94,10 @@ func note_shot_hit(note_shot: Node2D) -> void:
 			get_tree().call_group("arena", "ripple", global_position, Color.GOLD, 0.7)
 		_play_combo_sound()
 		_remove_note(index)
-		player.resonate(self, note_shot.note)
+		player.resonate(self, note_shot.note, on_beat)
 		return
+	if not can_resonate:
+		player.stats.boss_mistakes += 1
 	player.stats.groove = 0
 	if player.stats.combo > 1 and player.has_upgrade("pianissimo"):
 		Audio.play("sfx/combo_break", 1.4, -6.0)
@@ -155,17 +181,40 @@ func _die(color: Color) -> void:
 
 
 func _play_combo_sound() -> void:
-	# Climbs the minor pentatonic scale, which fits the music.
-	const SCALE: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
-	var step: int = SCALE[mini(player.stats.combo - 1, SCALE.size() - 1)]
-	Audio.play("sfx/combo", 2.0 ** (step / 12.0), -4.0)
+	Audio.play("sfx/combo", _get_combo_pitch(player.stats.combo), -4.0)
+
+
+## Climbs the minor pentatonic scale, which fits the music, up to every tenth of a combo. Then it starts again below.
+static func _get_combo_pitch(combo: int) -> float:
+	const SCALE: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]
+	return 2.0 ** (SCALE[posmod(combo - 1, SCALE.size())] / 12.0)
 
 
 func _process(delta: float) -> void:
 	age += delta
 	rush = maxf(rush - delta, 0.0)
 	flash = move_toward(flash, 0.0, 5.0 * delta)
+	if can_resonate:
+		var brightness: float = _get_brightness()
+		# With HDR a shade is darkened twice, and on Medium and High nobody could be seen in the dark.
+		if brightness < 1.0 and get_viewport().use_hdr_2d:
+			brightness = Color(brightness, 0, 0).linear_to_srgb().r
+		self_modulate = Color(brightness, brightness, brightness)
+	# Nothing may cover the one that has to be read.
+	z_index = int(player.target_node.enemy == self)
 	queue_redraw()
+
+
+func _get_brightness() -> float:
+	if player.stats.health == 0:
+		return 1.0 if player.killer == self else DIMMED
+	if player.chord_open and player.chord_notes:
+		var is_struck: bool = notes.any(func(note: Note) -> bool:
+			return player.chord_notes.any(func(other: Note) -> bool: return other.get_pitch_class() == note.get_pitch_class()))
+		return 1.0 if is_struck else DIMMED
+	var near: float = smoothstep(LIT_TO, LIT_FROM, global_position.distance_to(player.global_position))
+	var brightness: float = minf(arena.darkness_node.color.get_luminance() * DARK + near, LIT)
+	return maxf(brightness, player.target_node.light_node.energy) if player.target_node.lit == self else brightness
 
 
 func _physics_process(delta: float) -> void:
@@ -178,7 +227,7 @@ func _physics_process(delta: float) -> void:
 		velocity += walk + _get_spread(direction) * walk.length() * SPREAD
 	move_and_slide()
 	if attacking:
-		attacking.take_damage(damage)
+		attacking.take_damage(damage, self)
 
 
 ## Away from the others that are too close, but never toward the ship: that would make the front ones faster.

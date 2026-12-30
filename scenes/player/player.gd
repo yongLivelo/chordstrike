@@ -24,6 +24,17 @@ const FLASH_DISTANCE: float = 600.0
 const GLISSANDO_REACH: float = 150.0
 const OSTINATO_REACH: float = 900.0
 const RESONANCE_REACH: float = 520.0
+## From one enemy to the next, so that a chain can be seen and heard running along.
+const JUMP_SECONDS: float = 0.07
+## With RUBATO: how far to fly for one throw, how far that reaches and how hard it is. About four steps back between
+## two shots, so it is for those who kite, and whoever stands still never gets it.
+const RUBATO_WAY: float = 1300.0
+const RUBATO_REACH: float = 620.0
+const RUBATO_PUSH: float = 1500.0
+## With PORTAMENTO: seconds for each enemy on the way, and what is always left to wait.
+const PORTAMENTO_SECONDS: float = 2.0
+const SHORTEST_FLASH_WAIT: float = 2.0
+const CADENCE_CHARGE: float = 0.5
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var cooldown_node: Timer = $Cooldown
@@ -55,6 +66,10 @@ var chord_notes: Array[Note] = []
 ## What was picked in this run, and how many times. See upgrades.gd.
 var upgrades: Dictionary = {}
 var last_combo: int = 0
+## How much of the way for the next throw of RUBATO is behind it, from 0 to 1.
+var rubato: float = 0.0
+## The enemy that took the last health.
+var killer: EnemyNote
 
 
 func _ready() -> void:
@@ -133,6 +148,10 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired, ACCELERATION * delta)
 	move_and_slide()
 	global_position = global_position.clamp(-Arena.HALF_SIZE, Arena.HALF_SIZE)
+	if has_upgrade("rubato") and rubato < 1.0:
+		rubato = minf(rubato + velocity.length() * delta / RUBATO_WAY, 1.0)
+		if rubato == 1.0:
+			Audio.play("sfx/ui_click", 1.6, -8.0)
 	trail_node.amount_ratio = clampf(velocity.length() / stats.base_speed, 0.0, 1.0)
 
 
@@ -162,11 +181,19 @@ func _flash() -> void:
 	# As after a shot, a place that was only clicked is forgotten, and a held button moves the ship on.
 	nav_agent_node.target_position = global_position
 	camera_node.glide(global_position - start)
-	if has_upgrade("glissando"):
-		for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
-			var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, start, global_position)
-			if nearest.distance_to(enemy.global_position) < GLISSANDO_REACH:
+	var passed: int = 0
+	for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+		var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, start, global_position)
+		if nearest.distance_to(enemy.global_position) < GLISSANDO_REACH and not enemy.is_queued_for_deletion():
+			passed += 1
+			if has_upgrade("glissando"):
 				enemy.take_note(0)
+	stats.best_flash = maxi(stats.best_flash, passed)
+	if passed and has_upgrade("portamento"):
+		# Starting it with other seconds also changes how long it takes the next time.
+		var usual: float = flash_cooldown_node.wait_time
+		flash_cooldown_node.start(maxf(usual - PORTAMENTO_SECONDS * passed, SHORTEST_FLASH_WAIT))
+		flash_cooldown_node.wait_time = usual
 	Audio.play("sfx/chord_open", 1.8)
 	get_tree().call_group("arena", "burst", start, ship_node.color, 0.6)
 	get_tree().call_group("arena", "streak", start, global_position, ship_node.color)
@@ -254,6 +281,7 @@ func _add_chord_note(note: Note) -> void:
 func _strike_chord() -> void:
 	var chord_name: String = Chord.get_chord_name(chord_notes)
 	if chord_name:
+		stats.chords_struck += 1
 		var chord_attack_instance: Node2D = CHORD_ATTACK_SCENE.instantiate()
 		chord_attack_instance.position = global_position
 		chord_attack_instance.notes = chord_notes
@@ -266,7 +294,7 @@ func _strike_chord() -> void:
 	_close_chord()
 
 
-func take_damage(amount: int = 1) -> void:
+func take_damage(amount: int = 1, from: EnemyNote = null) -> void:
 	if not invincibility_node.is_stopped() or stats.health == 0:
 		return
 	if not unbreakable:
@@ -274,6 +302,7 @@ func take_damage(amount: int = 1) -> void:
 		stats.damage_taken += amount
 		if stats.health == 0 and has_upgrade("da_capo"):
 			upgrades.da_capo = 0
+			get_tree().call_group("hud", "show_upgrades", upgrades)
 			stats.health = Upgrades.DA_CAPO_HEALTH
 			Audio.play("sfx/chord_strike")
 			get_tree().call_group("arena", "burst", global_position, Color.GOLD, 3.0)
@@ -281,16 +310,17 @@ func take_damage(amount: int = 1) -> void:
 	invincibility_node.start()
 	animation_player_node.play("player_damage")
 	camera_node.shake(0.65)
-	get_tree().call_group("arena", "ripple", global_position, Color.RED, 1.2)
 	# Room to breathe: everything close is thrown back.
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		var distance: float = global_position.distance_to(enemy.global_position)
 		if distance < DAMAGE_PUSH_RADIUS:
 			enemy.push(global_position.direction_to(enemy.global_position) * 1500.0)
 	if stats.health == 0:
+		killer = from
 		_die()
 	else:
 		Audio.play("sfx/damage")
+		get_tree().call_group("arena", "burst", global_position, Color(1.0, 0.2, 0.2), 1.2)
 		_slow_down(0.05, 0.08)
 
 
@@ -309,6 +339,8 @@ func _die() -> void:
 	Audio.set_intensity(0)
 	get_tree().call_group("arena", "burst", global_position, ship_node.color, 3.0)
 	camera_node.shake(1.0)
+	# With the light of the ship on top, the flash would be a white disc.
+	light_node.energy = 0.3
 	velocity = Vector2.ZERO
 	nav_agent_node.target_position = global_position
 	ship_node.hide()
@@ -317,7 +349,17 @@ func _die() -> void:
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 	_slow_down(0.25, 0.7)
+	# Who it was, and what would have helped.
+	if get_verdict():
+		get_tree().call_group("hud", "show_banner", get_verdict(), killer.hint)
 	died.emit()
+
+
+## Who it was, or nothing. A boss has a name of its own.
+func get_verdict() -> String:
+	if not killer or not killer.display_name:
+		return ""
+	return ("A %s GOT YOU" if killer.can_resonate else "%s GOT YOU") % killer.display_name
 
 
 func has_upgrade(id: String) -> bool:
@@ -345,23 +387,45 @@ func add_upgrade(id: String) -> void:
 			heal(4)
 
 
+## Also a boss that falls right after the ship doesn't bring it back to life.
 func heal(amount: int) -> void:
+	amount = mini(amount, stats.base_health - stats.health)
+	if stats.health == 0 or amount == 0:
+		return
 	stats.health += amount
 	Audio.play("sfx/chord_ready")
 	get_tree().call_group("arena", "ripple", global_position, Color(0.3, 1.0, 0.6), 1.0)
 	get_tree().call_group("arena", "popup", global_position, "+%d HEALTH" % amount, Color(0.3, 1.0, 0.6))
 
 
-## With RESONANCE a right note jumps on to others that wait for the same one.
-func resonate(from: EnemyNote, note: Note) -> void:
+## With RESONANCE a right note jumps on to others that wait for the same one. SYNCOPATION and RUBATO wait for one too.
+func resonate(from: EnemyNote, note: Note, on_beat: bool = false) -> void:
 	var left: int = get_upgrade("resonance")
 	if left:
 		_jump(from.global_position, RESONANCE_REACH, left, note, from)
+	if on_beat and has_upgrade("syncopation"):
+		if from.can_resonate and from.notes:
+			_jump_to([from], 0, null, [global_position])
+		else:
+			_jump(from.global_position, RESONANCE_REACH, 1, null, from)
+	if rubato == 1.0:
+		_throw_back()
+
+
+## Everyone around, away from the ship.
+func _throw_back() -> void:
+	rubato = 0.0
+	for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+		if global_position.distance_to(enemy.global_position) < RUBATO_REACH:
+			enemy.push(global_position.direction_to(enemy.global_position) * RUBATO_PUSH)
+	Audio.play("sfx/chord_open", 1.5, -4.0)
+	get_tree().call_group("arena", "ripple", global_position, Color.GOLD, 1.0)
+	get_tree().call_group("arena", "burst", global_position, Color.GOLD, 0.8)
 
 
 ## With OSTINATO every tenth of a combo takes a note from the nearest three.
 func _on_combo_change(combo: int) -> void:
-	if has_upgrade("ostinato") and combo > last_combo and combo % 10 == 0:
+	if has_upgrade("ostinato") and combo / 10 > last_combo / 10:
 		# Not in the middle of the hit that made the combo.
 		_jump.call_deferred(global_position, OSTINATO_REACH, 3)
 	last_combo = combo
@@ -374,10 +438,30 @@ func _jump(from: Vector2, reach: float, count: int, note: Note = null, except: E
 				and enemy.global_position.distance_to(from) < reach and (note == null or enemy.wants(note)))
 	others.sort_custom(func(a: EnemyNote, b: EnemyNote) -> bool:
 		return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
-	for enemy: EnemyNote in others.slice(0, count):
-		var index: int = enemy._find_note(note) if note else 0
-		get_tree().call_group("arena", "streak", from, enemy.global_position, enemy.notes[index].get_color())
-		enemy.take_note(index)
+	var way: Array[Vector2] = [from]
+	for i in mini(count, others.size()):
+		if i:
+			create_tween().tween_callback(_jump_to.bind(others, i, note, way)).set_delay(i * JUMP_SECONDS)
+		else:
+			_jump_to(others, i, note, way)
+
+
+## One enemy of a chain, which may be gone by now. The note sounds in its overtones, one higher every time.
+func _jump_to(others: Array, i: int, note: Note, way: Array[Vector2]) -> void:
+	# After the end it would take away the one that is shown as the killer.
+	if stats.health == 0 or not is_instance_valid(others[i]) or others[i].is_queued_for_deletion():
+		return
+	var enemy: EnemyNote = others[i]
+	var index: int = enemy._find_note(note) if note else 0
+	if index < 0 or enemy.notes.is_empty():
+		return
+	var taken: Note = enemy.notes[index]
+	get_tree().call_group("arena", "streak", way[-1], enemy.global_position, taken.get_color(), 30.0)
+	Audio.play("notes/" + taken.get_note_tone(), i + 2.0, -10.0)
+	way.append(enemy.global_position)
+	enemy.take_note(index)
+	if has_upgrade("rondo"):
+		stats.combo += 1
 
 
 func _on_cooldown_timeout() -> void:

@@ -3,7 +3,13 @@ extends Node2D
 
 const RADIUS: float = 60.0
 const METER_RADIUS: float = 82.0
+## An enemy that is this close, from edge to edge, shows as a red arc on its side.
+const DANGER_GAP: float = 200.0
+const DANGER_RADIUS: float = 120.0
+const WING_RADIUS: float = 100.0
 
+## Nobody for the one that flies through the tunnel.
+@onready var player: Player = get_parent() as Player
 var color: Color = Color.WHITE
 var charge: float = 0.0
 var recoil: float = 0.0
@@ -48,6 +54,37 @@ func _draw() -> void:
 		var full: bool = charge >= 1.0
 		var meter_color: Color = Color(1, 1, 1, 0.6 + 0.4 * beat) if full else Color(0.6, 0.65, 1.0, 0.45)
 		draw_arc(Vector2.ZERO, METER_RADIUS, 0.0, TAU * charge, 64, meter_color, 5.0 if full else 3.0, true)
+	if player and player.has_upgrade("rubato"):
+		_draw_rubato(beat)
+	_draw_danger()
+
+
+## Two wings behind it fill up on the way, and glow until the throw.
+func _draw_rubato(beat: float) -> void:
+	var full: bool = player.rubato == 1.0
+	var wing_color: Color = Color(1.0, 0.84, 0.3, 0.65 + 0.35 * beat if full else 0.5)
+	for side in [-1.0, 1.0]:
+		var start: float = PI + side * 0.2
+		draw_arc(Vector2.ZERO, WING_RADIUS, start, start + side * 0.9, 16, Color(wing_color, 0.12), 6.0, true)
+		if player.rubato > 0.0:
+			draw_arc(Vector2.ZERO, WING_RADIUS, start, start + side * 0.9 * player.rubato, 16, wing_color, 9.0 if full else 6.0, true)
+
+
+## The eyes are on the target. What comes close meanwhile has to be seen from the corner of the eye.
+func _draw_danger() -> void:
+	if not player or player.unbreakable:
+		return
+	for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+		var danger: float = get_danger(enemy)
+		if danger > 0.0:
+			var side: float = global_position.angle_to_point(enemy.global_position) - rotation
+			draw_arc(Vector2.ZERO, DANGER_RADIUS, side - 0.34, side + 0.34, 14, Color(1.0, 0.25, 0.2, danger), 4.0 + 6.0 * danger, true)
+
+
+## From 0 for one that is far enough away to 1 for one that touches the ship.
+func get_danger(enemy: EnemyNote) -> float:
+	var gap: float = global_position.distance_to(enemy.global_position) - enemy._get_radius() - RADIUS
+	return clampf(1.0 - gap / DANGER_GAP, 0.0, 1.0)
 
 
 func _get_hexagon(radius: float) -> PackedVector2Array:

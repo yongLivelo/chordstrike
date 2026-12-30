@@ -11,6 +11,7 @@
 
 [ext_resource type="Script" path="res://scenes/ui/hud/card_picker.gd" id="9_cards"]
 [ext_resource type="Script" path="res://scenes/ui/hud/boss_bar.gd" id="10_boss"]
+[ext_resource type="Script" path="res://scenes/ui/hud/goal_toast.gd" id="11_goal"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tunnel"]
 shader = ExtResource("7_tunnel")
@@ -182,9 +183,12 @@ theme_override_font_sizes/font_size = 48
 horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="Control/Banner" unique_id=2068213163]
+custom_minimum_size = Vector2(920, 0)
 layout_mode = 2
+size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="NoteKeys" type="Control" parent="Control" unique_id=933883983]
 layout_mode = 1
@@ -230,9 +234,9 @@ layout_mode = 1
 anchors_preset = 10
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -560.0
+offset_left = -500.0
 offset_top = 48.0
-offset_right = 560.0
+offset_right = 500.0
 offset_bottom = 80.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 24
@@ -316,6 +320,20 @@ color = Color(0.42, 0.36, 1, 1)
 [node name="Ship" type="Node2D" parent="Transition"]
 visible = false
 script = ExtResource("8_ship")
+
+[node name="GoalToast" type="Control" parent="." groups=["goal_toasts"]]
+visible = false
+layout_mode = 3
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -548.0
+offset_top = 160.0
+offset_right = -48.0
+offset_bottom = 262.0
+grow_horizontal = 0
+mouse_filter = 2
+script = ExtResource("11_goal")
 
 [node name="Fade" type="ColorRect" parent="."]
 anchors_preset = 15
