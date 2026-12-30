@@ -56,6 +56,10 @@ var defaults: Dictionary = {
 	"story_chapter": 0,
 	# Their titles.
 	"bosses_beaten": [],
+	# The best rank for each title, and how many pieces in a row were beaten in the whole concert.
+	"boss_ranks": {},
+	"story_ranks": {},
+	"concert_best": 0,
 }
 
 var config: ConfigFile = ConfigFile.new()

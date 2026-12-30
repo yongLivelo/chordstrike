@@ -10,17 +10,26 @@ var notes: Array[Note]
 var radius: float = 0.0
 var strength: float = 1.0
 var enemies_hit: Array[Node] = []
+var kills: int = 0
+## So many at once are worth a moment to look at.
+const GREAT_STRIKE: int = 3
 
 
 func _ready() -> void:
 	var tween: Tween = create_tween().set_parallel()
 	tween.tween_property(self, "radius", MAX_RADIUS, SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "strength", 0.0, SECONDS).set_ease(Tween.EASE_IN)
-	tween.chain().tween_callback(queue_free)
+	tween.chain().tween_callback(_end)
 	Audio.play("sfx/chord_strike")
 	for note in notes:
 		Audio.play("notes/" + note.get_note_tone(), 2.0, -5.0)
 		get_tree().call_group("arena", "ripple", global_position, note.get_color(), 0.45)
+
+
+func _end() -> void:
+	if kills >= GREAT_STRIKE:
+		get_tree().call_group("hud", "show_banner", "%d AT ONCE" % kills, "")
+	queue_free()
 
 
 func _physics_process(_delta: float) -> void:
@@ -28,6 +37,10 @@ func _physics_process(_delta: float) -> void:
 		if enemy not in enemies_hit and global_position.distance_to(enemy.global_position) < radius:
 			enemies_hit.append(enemy)
 			enemy.chord_hit(notes)
+			if enemy.is_queued_for_deletion():
+				kills += 1
+				if kills == GREAT_STRIKE:
+					(get_tree().get_first_node_in_group("players") as Player)._slow_down(0.25, 0.16)
 
 
 func _process(_delta: float) -> void:

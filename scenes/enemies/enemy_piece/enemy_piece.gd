@@ -43,6 +43,7 @@ var is_first_knock: bool = true
 
 
 func _init() -> void:
+	super()
 	song = piece.song
 	final_chord = piece.chord
 	base_color = piece.color
@@ -57,6 +58,11 @@ func _ready() -> void:
 
 func _by_anger(values: Vector2) -> float:
 	return lerpf(values.x, values.y, float(phrase) / song.size())
+
+
+## Some have another one for every phrase.
+func _get_attack() -> String:
+	return piece.attacks[phrase % piece.attacks.size()] if piece.has("attacks") else piece.attack
 
 
 func _get_warning() -> float:
@@ -85,7 +91,7 @@ func _process(delta: float) -> void:
 				is_called = is_called and not piece.has("hides")
 				_enter(state.ANSWER if is_called else state.CALL)
 				# The attack comes first, and then the phrase.
-				clock = 0.0 if is_called else -_get_rest()
+				clock = 0.0 if is_called else -_get_rest_to_beat()
 		state.CALL:
 			if clock < next_note:
 				return
@@ -100,10 +106,6 @@ func _process(delta: float) -> void:
 		state.ANSWER:
 			if clock >= (_by_anger(PATIENCE) + PATIENCE_PER_NOTE * _get_phrase().size()) * _get_patience():
 				_enter(state.KNOCK)
-
-
-func _get_phrase() -> Array:
-	return final_chord if is_final() else song[phrase]
 
 
 ## Longer on easy, shorter on hard, like the wait between groups of enemies.
@@ -130,7 +132,7 @@ func _sound(tone: int) -> void:
 
 ## What can be seen of the attack while it knocks.
 func _warn() -> void:
-	match piece.attack:
+	match _get_attack():
 		"choir":
 			_add_ring(_by_anger(Vector2(700, 950)))
 		"wave":
@@ -165,7 +167,7 @@ func _strike() -> void:
 	Audio.play("sfx/kill_crescendo", 0.7)
 	player.camera_node.shake(0.5)
 	get_tree().call_group("arena", "burst", global_position, base_color, 1.5)
-	match piece.attack:
+	match _get_attack():
 		"choir":
 			var generator: Path2D = player.get_node("Path2D")
 			for i in mini(2 + phrase / 2, MAX_SINGERS + 1 - get_tree().get_node_count_in_group("enemies")):
@@ -185,7 +187,13 @@ func _strike() -> void:
 
 ## Seconds the attack takes before it plays.
 func _get_rest() -> float:
-	return {"rounds": 1.6, "pipes": 1.6, "beams": 2.4, "dash": 0.8 + 0.6 * (phrase / 2), "swarm": 1.2 + 0.5 * (phrase / 2)}.get(piece.attack, 0.7)
+	return {"rounds": 1.6, "pipes": 2.0, "beams": 2.4, "dash": 0.8 + 0.6 * (phrase / 2), "swarm": 1.2 + 0.5 * (phrase / 2)}.get(_get_attack(), 0.7)
+
+
+## The phrase begins on a beat of its drums.
+func _get_rest_to_beat() -> float:
+	var rest: float = _get_rest()
+	return rest + fposmod(Audio.get_seconds_to_beat() - rest, piece.beat) if Audio.is_boss and Audio.has_beat() else rest
 
 
 func _add(kind: Hazard.shape, warning: float, life: float) -> Hazard:
@@ -219,16 +227,19 @@ func _add_orb(angle: float, orb_speed: float, radius: float, life: float, warnin
 ## Rows across the whole arena. The next one goes off where the first left room.
 func _add_pipes() -> void:
 	const SPACE: float = 360.0
+	const SECONDS_PER_ROW: float = 0.95
 	var first: float = fposmod(player.global_position.x + Arena.HALF_SIZE.x, SPACE)
 	for row in 2 + phrase / 3:
 		var x: float = first - Arena.HALF_SIZE.x + SPACE * 0.5 * (row % 2)
 		while x < Arena.HALF_SIZE.x:
-			var pipe: Hazard = _add(Hazard.shape.BEAM, _get_warning() + row * 0.75, 0.3)
+			var pipe: Hazard = _add(Hazard.shape.BEAM, _get_warning() + row * SECONDS_PER_ROW, 0.3)
 			pipe.holder = null
 			pipe.position = Vector2(x, Arena.HALF_SIZE.y)
 			pipe.rotation = -PI / 2.0
 			pipe.size = Arena.HALF_SIZE.y * 2.0
 			pipe.beam_width = 90.0
+			# The next row only shows when the one before it is about to go off.
+			pipe.shown_from = row * SECONDS_PER_ROW
 			x += SPACE
 
 
@@ -251,7 +262,7 @@ func _process_dashes(delta: float) -> void:
 		return
 	push(dash_way * DASH_SPEED)
 	Audio.play("sfx/chord_open", 0.6)
-	if piece.attack == "swarm":
+	if _get_attack() == "swarm":
 		for i in 6:
 			_add_orb(TAU / 6.0 * i + dash_way.angle(), 230.0, 18.0, 1.8)
 	if dashes > 1:
@@ -308,7 +319,7 @@ func _draw_shell(color: Color) -> void:
 		draw_arc(Vector2.ZERO, RADIUS + 6.0, -PI / 2.0 + step * (i + 0.06), -PI / 2.0 + step * (i + 0.94), 14, color, 10.0, true)
 	var turn: float = age * (0.4 + 0.25 * phrase)
 	# Every piece has its own number of them.
-	var spikes: int = 5 + Bosses.LIST.find(piece)
+	var spikes: int = 5 + Bosses.LIST.find_custom(func(other: Dictionary) -> bool: return other.title == piece.title)
 	for i in spikes:
 		var way: Vector2 = Vector2.from_angle(turn + TAU / spikes * i)
 		var tip: float = RADIUS + 34.0 + 16.0 * flash
@@ -331,3 +342,25 @@ func _draw_notes() -> void:
 		_draw_head(Vector2.ZERO, 46.0 + 14.0 * flash, notes[sounded - 1])
 		for i in sounded:
 			_draw_small_note(i - (notes.size() - 1) / 2.0, notes[i])
+	else:
+		_draw_eye()
+
+
+## While there is nothing to read on it, it watches the ship: wide awake when it listens, narrow when it attacks.
+func _draw_eye() -> void:
+	var is_angry: bool = current == state.KNOCK
+	var color: Color = (Hazard.WARNING_COLOR if is_angry else base_color).lerp(Color.WHITE, flash * 0.6)
+	var open: float = (0.42 if is_angry else 0.62) + 0.25 * flash
+	# Now and then it blinks.
+	open *= clampf(absf(fposmod(age, 3.7) - 0.12) / 0.12, 0.08, 1.0)
+	var lids: PackedVector2Array = []
+	for i in 33:
+		var angle: float = TAU / 32.0 * i
+		lids.append(Vector2(cos(angle) * 62.0, sin(angle) * absf(sin(angle)) * 62.0 * open))
+	draw_colored_polygon(lids.slice(0, 32), Color(color, 0.16))
+	draw_polyline(lids, color, 5.0, true)
+	var look: Vector2 = global_position.direction_to(player.global_position) * Vector2(26.0, 14.0 * open)
+	var pupil: float = minf(20.0, 54.0 * open)
+	draw_circle(look, pupil, color, true, -1.0, true)
+	draw_circle(look, pupil * 0.5, Color(0.01, 0.01, 0.03), true, -1.0, true)
+	draw_circle(look + Vector2(-0.3, -0.3) * pupil, pupil * 0.2, Color.WHITE, true, -1.0, true)

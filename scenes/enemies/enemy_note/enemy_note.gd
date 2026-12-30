@@ -16,6 +16,7 @@ const SHOVE_RADIUS: float = 260.0
 ## Room it keeps to the others, from edge to edge, and how hard it moves away when there is none, in walking speeds.
 const SPACING: float = 80.0
 const SPREAD: float = 1.5
+const RUSH_SPEED: float = 2.0
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var collision_shape_node: CollisionShape2D = $CollisionShape2D
@@ -41,6 +42,10 @@ var push_velocity: Vector2 = Vector2.ZERO
 var age: float = 0.0
 ## 1 right after being hit, fading to 0.
 var flash: float = 0.0
+## A boss can't be hurt by what jumps over from others.
+var can_resonate: bool = true
+## Seconds it still runs, sent by a Conductor.
+var rush: float = 0.0
 
 
 func _ready() -> void:
@@ -56,11 +61,22 @@ func _pick_notes() -> Array[Note]:
 func note_shot_hit(note_shot: Node2D) -> void:
 	flash = 1.0
 	var index: int = _find_note(note_shot.note)
-	push(player.global_position.direction_to(global_position) * (hit_push if index >= 0 else WRONG_PUSH))
+	var throw: float = hit_push * (1.0 + 0.35 * player.get_upgrade("sforzando")) if index >= 0 else WRONG_PUSH
+	push(player.global_position.direction_to(global_position) * throw)
 	if index >= 0:
-		player.stats.add_right_note()
+		var on_beat: bool = note_shot.is_on_beat
+		player.stats.add_right_note(on_beat, 4 if player.has_upgrade("metronome") else 2)
+		if on_beat:
+			get_tree().call_group("arena", "ripple", global_position, Color.GOLD, 0.7)
 		_play_combo_sound()
 		_remove_note(index)
+		player.resonate(self, note_shot.note)
+		return
+	player.stats.groove = 0
+	if player.stats.combo > 1 and player.has_upgrade("pianissimo"):
+		Audio.play("sfx/combo_break", 1.4, -6.0)
+		get_tree().call_group("arena", "popup", global_position, "COMBO HALVED", Color(1, 0.7, 0.3))
+		player.stats.combo /= 2
 		return
 	if player.stats.combo > 0:
 		Audio.play("sfx/combo_break")
@@ -95,6 +111,14 @@ func chord_hit(chord: Array[Note]) -> void:
 		player.stats.combo += 1
 
 
+## Loses a note without a shot.
+func take_note(index: int) -> void:
+	if can_resonate and index < notes.size():
+		flash = 1.0
+		push(player.global_position.direction_to(global_position) * hit_push * 0.6)
+		_remove_note(index)
+
+
 func push(impulse: Vector2) -> void:
 	if impulse.length() > push_velocity.length():
 		push_velocity = impulse
@@ -106,6 +130,14 @@ func _remove_note(index: int) -> void:
 	is_half_done = true
 	if notes.is_empty():
 		_die(color)
+
+
+## Where it comes from, seen behind it while it runs.
+func _draw_rush() -> void:
+	if rush and velocity:
+		for i in [-1, 0, 1]:
+			var start: Vector2 = velocity.normalized().rotated(PI + i * 0.5) * (_get_radius() + 12.0)
+			draw_line(start, start - velocity.normalized() * (46.0 if i else 70.0), Color(1, 1, 1, 0.7), 4.0, true)
 
 
 func _die(color: Color) -> void:
@@ -131,6 +163,7 @@ func _play_combo_sound() -> void:
 
 func _process(delta: float) -> void:
 	age += delta
+	rush = maxf(rush - delta, 0.0)
 	flash = move_toward(flash, 0.0, 5.0 * delta)
 	queue_redraw()
 
@@ -141,7 +174,7 @@ func _physics_process(delta: float) -> void:
 	if not attacking:
 		nav_agent_node.target_position = player.global_position
 		var direction: Vector2 = global_position.direction_to(nav_agent_node.get_next_path_position())
-		var walk: Vector2 = _get_walk_velocity(direction)
+		var walk: Vector2 = _get_walk_velocity(direction) * (RUSH_SPEED if rush else 1.0)
 		velocity += walk + _get_spread(direction) * walk.length() * SPREAD
 	move_and_slide()
 	if attacking:
@@ -181,6 +214,7 @@ func _on_attack_range_body_exited(body: Node2D) -> void:
 func _draw() -> void:
 	if notes.is_empty():
 		return
+	_draw_rush()
 	_draw_stem(36.0, 1 if notes[0].is_natural() else 2, notes[0].get_color())
 	_draw_head(Vector2.ZERO, 36.0, notes[0])
 

@@ -24,6 +24,8 @@ var ripple_colors: PackedColorArray = []
 var next_ripple: int = 0
 ## As they are in the first stage.
 var first_colors: Dictionary = {}
+@onready var darkness_node: CanvasModulate = $Darkness
+@onready var first_light: Color = darkness_node.color
 
 
 func _ready() -> void:
@@ -58,6 +60,11 @@ func set_stage(stage: int) -> void:
 		floor_material.set_shader_parameter(color_name, get_stage_color(first_colors[color_name], stage))
 
 
+## How much is left of the light outside of what the ship gives.
+func set_light(share: float) -> void:
+	create_tween().tween_property(darkness_node, "color", Color(first_light * share, 1.0), 1.0)
+
+
 func apply_graphics() -> void:
 	var is_low: bool = Settings.get_value("graphics") == Settings.graphics_level.LOW
 	floor_material.set_shader_parameter("ripple_count", 0 if is_low else MAX_RIPPLES)
@@ -87,6 +94,28 @@ func burst(at: Vector2, color: Color, strength: float) -> void:
 	burst_instance.strength = strength
 	add_child(burst_instance)
 	ripple(at, color, minf(strength * 0.7, 1.0))
+	if strength >= 1.0:
+		_shock(at, color, 50.0 + 65.0 * strength)
+
+
+## A ring that is thrown off by something that breaks. Also on low graphics, which have no ripples.
+func _shock(at: Vector2, color: Color, radius: float) -> void:
+	const CORNERS: int = 40
+	var ring: Line2D = Line2D.new()
+	ring.closed = true
+	ring.position = at
+	ring.width = 9.0
+	ring.default_color = color.lerp(Color.WHITE, 0.35)
+	ring.material = unshaded_material
+	add_child(ring)
+	var tween: Tween = ring.create_tween()
+	tween.tween_method(func(reach: float) -> void:
+		var points: PackedVector2Array = []
+		for i in CORNERS:
+			points.append(Vector2.from_angle(TAU / CORNERS * i) * reach)
+		ring.points = points, 30.0, radius, 0.32).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(ring, "width", 0.0, 0.32)
+	tween.tween_callback(ring.queue_free)
 
 
 ## A light from one place to another that is gone at once.

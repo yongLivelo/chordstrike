@@ -8,6 +8,7 @@ signal chord_played(chord_name: String)
 
 const Target = preload("res://scenes/player/target.gd")
 const MoveMarker = preload("res://scenes/player/move_marker.gd")
+const Upgrades = preload("res://scenes/player/upgrades.gd")
 const Minimap = preload("res://scenes/ui/hud/minimap.gd")
 const NOTE_SHOT_SCENE: PackedScene = preload("res://scenes/skills/note_shot/NoteShot.tscn")
 const CHORD_ATTACK_SCENE: PackedScene = preload("res://scenes/skills/chord_attack/ChordAttack.tscn")
@@ -19,6 +20,10 @@ const CHORD_TIME_SCALE: float = 0.22
 const CHORD_SECONDS: float = 6.0
 const DAMAGE_PUSH_RADIUS: float = 420.0
 const FLASH_DISTANCE: float = 600.0
+## How far from the way of a flash an enemy loses a note, and from the ship or a hit enemy a note can jump.
+const GLISSANDO_REACH: float = 150.0
+const OSTINATO_REACH: float = 900.0
+const RESONANCE_REACH: float = 520.0
 
 @onready var nav_agent_node: NavigationAgent2D = $NavigationAgent2D
 @onready var cooldown_node: Timer = $Cooldown
@@ -41,11 +46,15 @@ var queued_note: Note
 ## What was marked when its key was pressed, and whether that was too early for a wrong note to count.
 var queued_target: EnemyNote
 var queued_early: bool = false
+var queued_on_beat: bool = false
 var chord_open: bool = false
 var chord_introduced: bool = false
 ## In the tutorial hits throw enemies back but cost nothing.
 var unbreakable: bool = false
 var chord_notes: Array[Note] = []
+## What was picked in this run, and how many times. See upgrades.gd.
+var upgrades: Dictionary = {}
+var last_combo: int = 0
 
 
 func _ready() -> void:
@@ -53,6 +62,7 @@ func _ready() -> void:
 		stats = stats.duplicate()
 		stats.reset()
 	stats.combo_change.connect(Audio.set_intensity)
+	stats.combo_change.connect(_on_combo_change)
 	stats.chord_charge_change.connect(_on_chord_charge_change)
 	Audio.set_intensity(0)
 	# The last run may have ended in slow motion.
@@ -91,6 +101,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				queued_note = note
 				queued_target = target_node.enemy
 				queued_early = target_node.closed < 1.0
+				queued_on_beat = Audio.is_on_beat()
 				target_node.aimed_from = Pointer.get_screen_position()
 				# A place that was only clicked is forgotten. A held button moves the ship on after the stop.
 				nav_agent_node.target_position = global_position
@@ -151,6 +162,11 @@ func _flash() -> void:
 	# As after a shot, a place that was only clicked is forgotten, and a held button moves the ship on.
 	nav_agent_node.target_position = global_position
 	camera_node.glide(global_position - start)
+	if has_upgrade("glissando"):
+		for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+			var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, start, global_position)
+			if nearest.distance_to(enemy.global_position) < GLISSANDO_REACH:
+				enemy.take_note(0)
 	Audio.play("sfx/chord_open", 1.8)
 	get_tree().call_group("arena", "burst", start, ship_node.color, 0.6)
 	get_tree().call_group("arena", "streak", start, global_position, ship_node.color)
@@ -176,6 +192,7 @@ func _shoot_queued_note() -> void:
 	note_shot_instance.note = note
 	note_shot_instance.target = enemy
 	note_shot_instance.is_early = is_gone or queued_early
+	note_shot_instance.is_on_beat = queued_on_beat
 	get_tree().current_scene.add_child(note_shot_instance)
 	stats.notes_played += 1
 
@@ -254,6 +271,13 @@ func take_damage(amount: int = 1) -> void:
 		return
 	if not unbreakable:
 		stats.health -= amount
+		stats.damage_taken += amount
+		if stats.health == 0 and has_upgrade("da_capo"):
+			upgrades.da_capo = 0
+			stats.health = Upgrades.DA_CAPO_HEALTH
+			Audio.play("sfx/chord_strike")
+			get_tree().call_group("arena", "burst", global_position, Color.GOLD, 3.0)
+			get_tree().call_group("hud", "show_banner", "DA CAPO", "From the beginning. Once.")
 	invincibility_node.start()
 	animation_player_node.play("player_damage")
 	camera_node.shake(0.65)
@@ -294,6 +318,66 @@ func _die() -> void:
 	set_process_unhandled_input(false)
 	_slow_down(0.25, 0.7)
 	died.emit()
+
+
+func has_upgrade(id: String) -> bool:
+	return get_upgrade(id) > 0
+
+
+func get_upgrade(id: String) -> int:
+	return upgrades.get(id, 0)
+
+
+## Those that change a number do it here, the others are asked for where they matter.
+func add_upgrade(id: String) -> void:
+	upgrades[id] = get_upgrade(id) + 1
+	match id:
+		"allegro":
+			stats.base_speed = roundi(stats.base_speed * 1.12)
+		"staccato":
+			cooldown_node.wait_time *= 0.85
+		"fermata":
+			flash_cooldown_node.wait_time *= 0.7
+			flash_cooldown_node.stop()
+		"sustain":
+			stats.notes_per_chord -= 2
+		"encore":
+			heal(4)
+
+
+func heal(amount: int) -> void:
+	stats.health += amount
+	Audio.play("sfx/chord_ready")
+	get_tree().call_group("arena", "ripple", global_position, Color(0.3, 1.0, 0.6), 1.0)
+	get_tree().call_group("arena", "popup", global_position, "+%d HEALTH" % amount, Color(0.3, 1.0, 0.6))
+
+
+## With RESONANCE a right note jumps on to others that wait for the same one.
+func resonate(from: EnemyNote, note: Note) -> void:
+	var left: int = get_upgrade("resonance")
+	if left:
+		_jump(from.global_position, RESONANCE_REACH, left, note, from)
+
+
+## With OSTINATO every tenth of a combo takes a note from the nearest three.
+func _on_combo_change(combo: int) -> void:
+	if has_upgrade("ostinato") and combo > last_combo and combo % 10 == 0:
+		# Not in the middle of the hit that made the combo.
+		_jump.call_deferred(global_position, OSTINATO_REACH, 3)
+	last_combo = combo
+	ship_node.combo = combo
+
+
+func _jump(from: Vector2, reach: float, count: int, note: Note = null, except: EnemyNote = null) -> void:
+	var others: Array = get_tree().get_nodes_in_group("enemies").filter(func(enemy: EnemyNote) -> bool:
+		return enemy != except and enemy.can_resonate and enemy.notes and not enemy.is_queued_for_deletion() \
+				and enemy.global_position.distance_to(from) < reach and (note == null or enemy.wants(note)))
+	others.sort_custom(func(a: EnemyNote, b: EnemyNote) -> bool:
+		return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
+	for enemy: EnemyNote in others.slice(0, count):
+		var index: int = enemy._find_note(note) if note else 0
+		get_tree().call_group("arena", "streak", from, enemy.global_position, enemy.notes[index].get_color())
+		enemy.take_note(index)
 
 
 func _on_cooldown_timeout() -> void:

@@ -9,6 +9,9 @@
 [ext_resource type="Shader" path="res://scenes/ui/hud/tunnel.gdshader" id="7_tunnel"]
 [ext_resource type="Script" path="res://scenes/player/ship.gd" id="8_ship"]
 
+[ext_resource type="Script" path="res://scenes/ui/hud/card_picker.gd" id="9_cards"]
+[ext_resource type="Script" path="res://scenes/ui/hud/boss_bar.gd" id="10_boss"]
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tunnel"]
 shader = ExtResource("7_tunnel")
 
@@ -127,12 +130,49 @@ theme_override_font_sizes/font_size = 20
 text = "SCORE ×1.2"
 horizontal_alignment = 2
 
+[node name="Groove" type="Label" parent="Control"]
+visible = false
+modulate = Color(1, 0.84, 0.3, 1)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -448.0
+offset_top = 116.0
+offset_right = -48.0
+offset_bottom = 142.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 2
+
+[node name="Upgrades" type="Label" parent="Control"]
+modulate = Color(1, 1, 1, 0.6)
+layout_mode = 1
+offset_left = 48.0
+offset_top = 84.0
+offset_right = 428.0
+offset_bottom = 110.0
+theme_override_font_sizes/font_size = 17
+
+[node name="BossBar" type="Control" parent="Control"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -330.0
+offset_top = 122.0
+offset_right = 330.0
+offset_bottom = 138.0
+mouse_filter = 2
+script = ExtResource("10_boss")
+
 [node name="Banner" type="VBoxContainer" parent="Control" unique_id=1614443500]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 176.0
-offset_bottom = 276.0
+offset_top = 200.0
+offset_bottom = 300.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -220,6 +260,11 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_dialog")
 layout_mode = 2
 mouse_filter = 2
 
+[node name="Name" type="Label" parent="Control/Dialog/List"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+
 [node name="Text" type="Label" parent="Control/Dialog/List"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -233,6 +278,17 @@ modulate = Color(1, 0.36, 0.92, 1)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 horizontal_alignment = 2
+
+[node name="CardPicker" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("9_cards")
 
 [node name="Transition" type="Control" parent="."]
 layout_mode = 3

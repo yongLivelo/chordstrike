@@ -5,6 +5,7 @@ signal health_change(cur_health: int, base_health: int)
 signal combo_change(cur_combo: int)
 signal score_change(cur_score: int)
 signal chord_charge_change(cur_charge: float)
+signal groove_change(cur_groove: int)
 
 ## Right notes needed to fill the chord meter.
 const NOTES_PER_CHORD: int = 10
@@ -31,6 +32,16 @@ var chord_charge: float:
 		chord_charge = clampf(value, 0.0, 1.0)
 		chord_charge_change.emit(chord_charge)
 
+## How many right notes in a row were played on the beat.
+var groove: int:
+	set(value):
+		groove = value
+		max_groove = maxi(max_groove, groove)
+		groove_change.emit(groove)
+
+var max_groove: int
+var damage_taken: int
+var notes_per_chord: int = NOTES_PER_CHORD
 var max_combo: int
 var notes_played: int
 var notes_hit: int
@@ -44,6 +55,10 @@ func reset() -> void:
 	health = base_health
 	combo = 0
 	max_combo = 0
+	groove = 0
+	max_groove = 0
+	damage_taken = 0
+	notes_per_chord = NOTES_PER_CHORD
 	score = 0
 	chord_charge = 0.0
 	notes_played = 0
@@ -55,11 +70,15 @@ func get_multiplier() -> float:
 	return 1.0 + combo * 0.1
 
 
-func add_right_note() -> void:
+## On the beat it counts twice, for the combo and for the chord.
+func add_right_note(on_beat: bool = false, beat_worth: int = 2) -> void:
 	notes_hit += 1
+	groove = groove + 1 if on_beat else 0
 	combo += 1
+	if on_beat:
+		combo += 1
 	# Rounding matters: ten steps of 0.1 add up to just under 1.
-	chord_charge = snappedf(chord_charge + 1.0 / NOTES_PER_CHORD, 0.001)
+	chord_charge = snappedf(chord_charge + float(beat_worth if on_beat else 1) / notes_per_chord, 0.001)
 
 
 func get_accuracy() -> float:

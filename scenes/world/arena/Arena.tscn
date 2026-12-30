@@ -36,7 +36,7 @@ popup_settings = SubResource("LabelSettings_popup")
 unshaded_material = SubResource("CanvasItemMaterial_unshaded")
 
 [node name="Darkness" type="CanvasModulate" parent="." unique_id=1132950731]
-color = Color(0.13, 0.12, 0.2, 1)
+color = Color(0.26, 0.24, 0.36, 1)
 
 [node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=479611420]
 navigation_polygon = SubResource("NavigationPolygon_arena")

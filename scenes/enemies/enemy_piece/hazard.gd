@@ -19,6 +19,8 @@ var kind: shape
 var color: Color
 var damage: int = 1
 var warning: float = 0.0
+## Seconds before its warning can be seen.
+var shown_from: float = 0.0
 var life: float = 1.0
 ## Who it comes from. It stays there while it warns, and a beam also afterwards.
 var holder: Node2D
@@ -81,8 +83,10 @@ func _is_in_gap(angle: float) -> bool:
 
 
 func _draw() -> void:
+	if age < shown_from:
+		return
 	var is_active: bool = age >= warning
-	var coming: float = clampf(age / warning, 0.0, 1.0) if warning else 1.0
+	var coming: float = clampf((age - shown_from) / (warning - shown_from), 0.0, 1.0) if warning > shown_from else 1.0
 	match kind:
 		shape.RING:
 			if is_active:

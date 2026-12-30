@@ -184,6 +184,7 @@ CHORDS = {
     "G": ((55, 59, 62, 69), 31),
     "Dm": ((57, 62, 65, 72), 38),
     "Em": ((55, 59, 64, 71), 28),
+    "E": ((56, 59, 64, 71), 28),
 }
 SONG = (
     "Am Am F F C C G G "
@@ -192,6 +193,19 @@ SONG = (
     "Dm Dm Am Am F G Em Em"
 ).split()
 TOTAL = len(SONG) * BAR
+
+# Sparse top line of eight bars, four times: (beat, midi, beats held)
+TOP_LINE = 4 * [((0, 76, 3), (3, 79, 1), (4, 81, 4), (10, 84, 2), (12, 83, 2), (14, 79, 2), (16, 76, 6), (24, 74, 3), (27, 76, 1), (28, 74, 4))]
+ARP = (0, 2, 4, 6, 3, 5, 7, 5, 0, 2, 4, 6, 7, 6, 5, 3)
+
+# The song the story looks for: its four phrases from scenes/story/story.gd, twice each, with chords of their own.
+LOST_SONG = " ".join(2 * f"{four} " for four in ("Am Am G F", "C F C Am", "F Dm F G", "Am F E Am")).split()
+LOST_PHRASES = ((69, 72, 76, 74, 72), (76, 79, 81, 79, 76), (77, 76, 74, 72, 71), (72, 71, 69, 68, 69))
+LOST_LINE = [
+    [(beat + again, midi, held) for again in (0, 16) for midi, (beat, held) in zip(phrase, ((0, 2), (2, 2), (4, 4), (8, 4), (12, 4)))]
+    for phrase in LOST_PHRASES
+]
+LOST_ARP = (0, 4, 2, 5, 4, 6, 5, 7, 6, 4, 5, 2, 4, 1, 2, 0)
 
 
 def put(track, x, start):
@@ -230,7 +244,15 @@ def pad_chord(notes, length):
     return out * env
 
 
-def make_music():
+def write_ogg(name, pcm):
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "4", str(AUDIO / "music" / f"{name}.ogg")],
+        input=pcm,
+        check=True,
+    )
+
+
+def make_music(name="music", song=SONG, top_line=TOP_LINE, arp_steps=ARP, high_bass=(3, 6)):
     pads, bass, kick, hats, clap, arp, lead = (np.zeros((2, TOTAL)) for _ in range(7))
     t = secs(0.45)
     kick_hit = sweep(t, 170, 45, 0.03) * decay(t, 0.15) + 0.2 * noise(t, 1500, 6000) * decay(t, 0.004)
@@ -242,23 +264,23 @@ def make_music():
 
     cache = {}
     bar = 0
-    while bar < len(SONG):
-        name = SONG[bar]
+    while bar < len(song):
+        chord = song[bar]
         length = 1
-        while bar + length < len(SONG) and SONG[bar + length] == name:
+        while bar + length < len(song) and song[bar + length] == chord:
             length += 1
-        if (name, length) not in cache:
-            cache[name, length] = pad_chord(CHORDS[name][0], length * BAR)
-        put(pads, cache[name, length], bar * BAR)
+        if (chord, length) not in cache:
+            cache[chord, length] = pad_chord(CHORDS[chord][0], length * BAR)
+        put(pads, cache[chord, length], bar * BAR)
         bar += length
 
     t8 = secs(BEAT / 2 / SR * 1.05)
     t16 = secs(0.5)
-    for bar, name in enumerate(SONG):
-        voicing, root = CHORDS[name]
+    for bar, chord in enumerate(song):
+        voicing, root = CHORDS[chord]
         start = bar * BAR
         for i in range(8):
-            midi = root + (12 if i in (3, 6) else 0)
+            midi = root + (12 if i in high_bass else 0)
             tone = pluck(midi, t8, 0.17, 5, 18) + 0.8 * np.sin(2 * np.pi * hz(midi) * t8) * decay(t8, 0.2)
             put(bass, np.stack([tone, tone]) * np.clip((t8[-1] - t8) / 0.02, 0, 1), start + i * BEAT // 2)
         for beat in range(4):
@@ -272,14 +294,12 @@ def make_music():
             for i, level in ((13, 0.5), (14, 0.7), (15, 1.0)):
                 put(clap, np.stack([clap_hit, clap_hit]) * level * 0.7, start + i * BEAT // 4)
         ladder = [n + 12 for n in voicing] + [n + 24 for n in voicing]
-        for i, step in enumerate((0, 2, 4, 6, 3, 5, 7, 5, 0, 2, 4, 6, 7, 6, 5, 3)):
+        for i, step in enumerate(arp_steps):
             tone = pluck(ladder[step], t16, 0.09, 4, 14) * (1.0 if i % 4 == 0 else 0.7)
             pan = 0.5 + 0.35 * np.sin(i * 0.8 + bar)
             put(arp, np.stack([tone * (1 - pan), tone * pan]), start + i * BEAT // 4)
 
-    # Sparse top line: (beat in the eight-bar phrase, midi, beats held)
-    phrase = ((0, 76, 3), (3, 79, 1), (4, 81, 4), (10, 84, 2), (12, 83, 2), (14, 79, 2), (16, 76, 6), (24, 74, 3), (27, 76, 1), (28, 74, 4))
-    for section in range(4):
+    for section, phrase in enumerate(top_line):
         for beat, midi, held in phrase:
             t = secs(held * BEAT / SR + 0.4)
             vibrato = 1 + 0.004 * np.sin(2 * np.pi * 5.2 * t) * np.clip(t - 0.25, 0, 1)
@@ -296,21 +316,45 @@ def make_music():
 
     layers = {
         # Always playing, then two layers the combo brings in.
-        "music_base": level(reverb(pads, 0.9, 0.5) * duck, -23) + level(bass * duck, -20) + level(kick, -20.5) + level(hats, -36),
-        "music_drums": level(reverb(clap, 0.35, 0.3), -25) + level(hats, -30),
-        "music_lead": level(reverb(ping_pong(arp, BEAT * 3 // 4, 0.42), 0.7, 0.35) * (0.4 + 0.6 * duck), -26) + level(reverb(ping_pong(lead, BEAT * 3 // 4, 0.35), 0.9, 0.5), -28),
+        "base": level(reverb(pads, 0.9, 0.5) * duck, -23) + level(bass * duck, -20) + level(kick, -20.5) + level(hats, -36),
+        "drums": level(reverb(clap, 0.35, 0.3), -25) + level(hats, -30),
+        "lead": level(reverb(ping_pong(arp, BEAT * 3 // 4, 0.42), 0.7, 0.35) * (0.4 + 0.6 * duck), -26) + level(reverb(ping_pong(lead, BEAT * 3 // 4, 0.35), 0.9, 0.5), -28),
     }
     gain = 0.89 / np.abs(sum(layers.values())).max()
     (AUDIO / "music").mkdir(parents=True, exist_ok=True)
-    for name, track in layers.items():
+    for layer, track in layers.items():
         pcm = (np.clip(track * gain, -1, 1).T * 32767).astype("<i2").tobytes()
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "4", str(AUDIO / "music" / f"{name}.ogg")],
-            input=pcm,
-            check=True,
-        )
+        write_ogg(f"{name}_{layer}", pcm)
+
+
+def make_boss_music():
+    """Drums without a pitch, so that they fit every piece, and the game can play them faster or slower."""
+    drums = np.zeros((2, TOTAL))
+    t = secs(0.7)
+    boom = sweep(t, 120, 38, 0.05) * decay(t, 0.24) + 0.15 * noise(t, 800, 4000) * decay(t, 0.006)
+    t = secs(0.4)
+    toms = [sweep(t, 210 * k, 95 * k, 0.05) * decay(t, 0.13) + 0.12 * noise(t, 900, 5000) * decay(t, 0.01) for k in (0.8, 1.0, 1.25)]
+    t = secs(0.09)
+    tick = noise(t, 5000, 14000) * decay(t, 0.014)
+    for bar in range(TOTAL // BAR):
+        start = bar * BAR
+        for beat in range(4):
+            put(drums, np.stack([boom, boom]) * (1.0 if beat % 2 == 0 else 0.6), start + beat * BEAT)
+        for i in range(8):
+            put(drums, np.stack([tick, tick * 0.7]) * (0.22 if i % 2 else 0.12), start + i * BEAT // 2)
+        if bar % 4 == 1:
+            for i, tom in ((14, 1), (15, 0)):
+                put(drums, np.stack([toms[tom] * 0.6, toms[tom] * 0.4]), start + i * BEAT // 4)
+        elif bar % 4 == 3:
+            for i, tom in ((8, 2), (10, 2), (12, 1), (13, 1), (14, 0), (15, 0)):
+                put(drums, np.stack([toms[tom] * 0.45, toms[tom] * 0.7]), start + i * BEAT // 4)
+    drums = reverb(drums, 0.6, 0.35)
+    pcm = (np.clip(drums * 0.6 / np.abs(drums).max(), -1, 1).T * 32767).astype("<i2").tobytes()
+    write_ogg("music_boss", pcm)
 
 
 if __name__ == "__main__":
     make_sfx()
     make_music()
+    make_boss_music()
+    make_music("lost", LOST_SONG, LOST_LINE, LOST_ARP, (1, 4, 7))

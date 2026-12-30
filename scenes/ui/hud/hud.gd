@@ -4,6 +4,11 @@ signal dialog_advanced
 
 const LOW_HEALTH: int = 3
 const COMBO_MILESTONE: int = 10
+const MILESTONES: Array[String] = ["NICE", "SMOOTH", "GROOVY", "BRILLIANT", "VIRTUOSO", "MAESTRO", "LEGENDARY"]
+const Upgrades = preload("res://scenes/player/upgrades.gd")
+## Who can speak in the story, and in which color. Lines without a name are told by nobody.
+const SPEAKERS: Dictionary = {"THE SILENCE": Color(0.7, 0.72, 0.95), "A NOTE": Color(1.0, 0.85, 0.35), "THE CONDUCTOR": Color(1.0, 0.5, 0.45)}
+const DIALOG_COLOR: Color = Color(0.42, 0.36, 0.85, 0.7)
 const LETTERS_PER_SECOND: float = 55.0
 
 @onready var health_bar_node: Control = $Control/HealthBar
@@ -11,6 +16,10 @@ const LETTERS_PER_SECOND: float = 55.0
 @onready var best_node: Label = $Control/Best
 @onready var combo_node: Label = $Control/Combo
 @onready var multiplier_node: Label = $Control/Multiplier
+@onready var groove_node: Label = $Control/Groove
+@onready var upgrades_node: Label = $Control/Upgrades
+@onready var card_picker_node: Control = $CardPicker
+@onready var dialog_name_node: Label = $Control/Dialog/List/Name
 @onready var note_keys_node: Control = $Control/NoteKeys
 @onready var banner_node: Control = $Control/Banner
 @onready var banner_title_node: Label = $Control/Banner/Title
@@ -27,6 +36,10 @@ const LETTERS_PER_SECOND: float = 55.0
 var stats: PlayerStats
 var shows_multiplier: bool = true
 var shown_score: int = 0
+## The record this run has to beat, and whether it has.
+var best: int = 0
+var has_beaten_best: bool = false
+const BEST_COLOR: Color = Color(1.0, 0.84, 0.3)
 var health: int = 0
 var banner_tween: Tween
 ## Title and hint of the banner that stays, and of the one that waits for it to end.
@@ -41,7 +54,8 @@ var dialog_tween: Tween
 func _ready() -> void:
 	banner_node.modulate.a = 0.0
 	dialog_key_node.text = "SPACE  >"
-	best_node.text = "BEST %d" % Settings.get_value(Settings.BEST_SCORES[clampi(Settings.get_value("difficulty"), 0, 2)])
+	best = Settings.get_value(Settings.BEST_SCORES[clampi(Settings.get_value("difficulty"), 0, 2)])
+	best_node.text = "BEST %d" % best
 	var player = get_tree().get_first_node_in_group("players")
 	if player:
 		note_keys_node.player = player
@@ -65,6 +79,9 @@ func setup_stats(player_stats: PlayerStats) -> void:
 	if not player_stats.score_change.is_connected(_on_score_change):
 		player_stats.score_change.connect(_on_score_change)
 
+	if not player_stats.groove_change.is_connected(_on_groove_change):
+		player_stats.groove_change.connect(_on_groove_change)
+	_on_groove_change(0)
 	_on_health_change(player_stats.health, player_stats.base_health)
 	_on_score_change(player_stats.score)
 	_on_combo_change(player_stats.combo)
@@ -90,13 +107,40 @@ func _on_combo_change(cur_combo: int) -> void:
 	var is_milestone: bool = cur_combo > 0 and cur_combo % COMBO_MILESTONE == 0
 	if is_milestone:
 		Audio.play("sfx/combo_milestone")
+		combo_node.text = "%s  %d" % [MILESTONES[mini(cur_combo / COMBO_MILESTONE, MILESTONES.size()) - 1], cur_combo]
 	combo_node.pivot_offset = Vector2(combo_node.size.x, combo_node.size.y / 2.0)
 	combo_node.scale = Vector2.ONE * (1.6 if is_milestone else 1.2)
 	combo_tween = _restart(combo_tween)
 	combo_tween.tween_property(combo_node, "scale", Vector2.ONE, 0.5 if is_milestone else 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
+func _on_groove_change(groove: int) -> void:
+	groove_node.visible = groove > 1
+	groove_node.text = "ON THE BEAT ×%d" % groove
+
+
+## What was picked in this run.
+func show_upgrades(owned: Dictionary) -> void:
+	var lines: PackedStringArray = []
+	for id: String in owned:
+		if owned[id] and id != "encore":
+			lines.append(Upgrades.LIST[id].title + (" ×%d" % owned[id] if owned[id] > 1 else ""))
+	upgrades_node.text = "\n".join(lines)
+
+
+## With little health left the edges of the screen beat like a heart, in time with the music.
+func _process(_delta: float) -> void:
+	if health > 0 and health <= LOW_HEALTH and (overlay_tween == null or not overlay_tween.is_running()):
+		damage_overlay_node.modulate.a = 0.3 + 0.35 * Audio.get_beat_pulse()
+
+
 func _on_score_change(cur_score: int) -> void:
+	if best and cur_score > best and not has_beaten_best and score_node.visible:
+		has_beaten_best = true
+		score_node.modulate = BEST_COLOR
+		best_node.text = "NEW BEST"
+		show_banner("NEW BEST", "")
+		Audio.play("sfx/combo_milestone", 1.2)
 	score_tween = _restart(score_tween)
 	score_tween.tween_method(_show_score, shown_score, cur_score, 0.35)
 
@@ -136,6 +180,19 @@ func hold_banner(title: String, hint: String = "") -> void:
 			banner_tween.tween_property(banner_node, "modulate:a", 0.0, 0.5)
 
 
+## Nothing of what it says counts any more.
+func clear_banner() -> void:
+	held_banner = []
+	next_banner = []
+	banner_tween = _restart(banner_tween)
+	banner_tween.tween_property(banner_node, "modulate:a", 0.0, 0.15)
+
+
+## Only the big title, over everything that goes on.
+func slam(title: String, subtitle: String) -> void:
+	transition_node.slam(title, subtitle)
+
+
 func _raise_banner(title: String, hint: String) -> void:
 	banner_title_node.text = title
 	banner_hint_node.text = hint
@@ -167,6 +224,14 @@ func show_scores(shown: bool, multiplier_shown: bool) -> void:
 
 ## Tells a line of the story and waits until the player goes on.
 func say(text: String) -> void:
+	var speaker: String = text.get_slice(": ", 0)
+	var box: StyleBoxFlat = dialog_node.get_theme_stylebox("panel")
+	dialog_name_node.visible = speaker in SPEAKERS
+	if dialog_name_node.visible:
+		text = text.trim_prefix(speaker + ": ")
+		dialog_name_node.text = speaker
+		dialog_name_node.modulate = SPEAKERS[speaker]
+	box.border_color = SPEAKERS.get(speaker, DIALOG_COLOR)
 	dialog_text_node.text = text
 	dialog_text_node.visible_ratio = 0.0
 	dialog_node.show()

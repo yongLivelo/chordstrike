@@ -22,6 +22,8 @@ var note: Note
 var target: EnemyNote
 ## Played before the marker had closed around the target: only a right note counts.
 var is_early: bool = false
+## Played in time with the music.
+var is_on_beat: bool = false
 @onready var is_aimed: bool = target != null
 @onready var ribbon_node: Line2D = $Ribbon
 var swing: float = 0.0
@@ -125,6 +127,8 @@ func _draw() -> void:
 		draw_circle(Vector2(8, 0), 6.0, color.lerp(Color.WHITE, 0.8), true, -1.0, true)
 		return
 	draw_circle(head, 26.0, Color(color, 0.25), true, -1.0, true)
+	if is_on_beat:
+		draw_circle(head, 25.0, Color.GOLD, false, 4.0, true)
 	draw_circle(head, 15.0, color, true, -1.0, true)
 	draw_circle(head, 8.0, color.lerp(Color.WHITE, 0.8), true, -1.0, true)
 	if is_aimed and is_instance_valid(target):

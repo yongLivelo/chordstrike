@@ -11,23 +11,53 @@ const SCENES: Dictionary = {
 	"triad": preload("res://scenes/enemies/enemy_triad/EnemyTriad.tscn"),
 	"rest": preload("res://scenes/enemies/enemy_rest/EnemyRest.tscn"),
 	"crescendo": preload("res://scenes/enemies/enemy_crescendo/EnemyCrescendo.tscn"),
-	"silence": preload("res://scenes/enemies/enemy_silence/EnemySilence.tscn"),
+	"half": preload("res://scenes/enemies/enemy_half/EnemyHalf.tscn"),
+	"trill": preload("res://scenes/enemies/enemy_trill/EnemyTrill.tscn"),
+	"conductor": preload("res://scenes/enemies/enemy_conductor/EnemyConductor.tscn"),
 	"piece": preload("res://scenes/enemies/enemy_piece/EnemyPiece.tscn"),
 }
+const Upgrades = preload("res://scenes/player/upgrades.gd")
+const Bosses = preload("res://scenes/story/bosses.gd")
+const EnemyPiece = preload("res://scenes/enemies/enemy_piece/enemy_piece.gd")
 const Transition = preload("res://scenes/ui/hud/transition.gd")
 const T: Dictionary = Note.tone
 const SHARPS: Array = [T.CS, T.DS, T.FS, T.GS, T.AS, T.C2]
-## What the endless mode adds, and when. Every step is a stage: a flight there, then a practice.
+## What the endless mode adds, and when. Every step is a stage: a flight there, then a practice or a boss.
+## After the last one it goes on with REMIXES, one after the other.
 const TIMELINE: Array[Dictionary] = [
 	{"from": 0.0, "title": "THREE NOTES. HOW HARD CAN IT BE?", "tones": [T.C, T.D, T.E]},
 	{"from": 20.0, "title": "MORE NOTES, MORE PROBLEMS", "tones": [T.F, T.G]},
 	{"from": 42.0, "title": "THE WHOLE SCALE WANTS YOU DEAD", "tones": [T.A, T.B]},
 	{"from": 64.0, "title": "WHY IS IT SHAKING?", "kind": "tremolo", "weight": 4.0},
 	{"from": 90.0, "title": "THEY BROUGHT FRIENDS", "kind": "triad", "weight": 4.0},
-	{"from": 120.0, "title": "SHHH. IT HEARS YOU.", "kind": "rest", "weight": 1.5},
-	{"from": 150.0, "title": "THE BLACK KEYS FOUND YOU", "tones": SHARPS},
-	{"from": 185.0, "title": "EVERYTHING. LOUDER.", "kind": "crescendo", "weight": 3.0},
+	{"from": 115.0, "title": "A GUEST FROM THE CONCERT HALL", "boss": true},
+	{"from": 135.0, "title": "SHHH. IT HEARS YOU.", "kind": "rest", "weight": 1.5},
+	{"from": 165.0, "title": "THE BLACK KEYS FOUND YOU", "tones": SHARPS},
+	{"from": 200.0, "title": "EVERYTHING. LOUDER.", "kind": "crescendo", "weight": 3.0},
+	{"from": 235.0, "title": "ANOTHER GUEST. NOT INVITED.", "boss": true},
+	{"from": 260.0, "title": "TWO FOR THE PRICE OF ONE", "kind": "half", "weight": 3.0},
+	{"from": 295.0, "title": "MAKE UP YOUR MIND", "kind": "trill", "weight": 3.0},
+	{"from": 330.0, "title": "SOMEBODY IS GIVING ORDERS", "kind": "conductor", "weight": 1.0},
+	{"from": 370.0, "title": "ENCORE! ENCORE! OH NO.", "boss": true},
 ]
+## Stages without anything new, but with a rule of their own.
+## haste: how much faster enemies are. extra: more of them in a group. dark: how much of the light is left.
+## only: the kinds that come, with their weights.
+const REMIXES: Array[Dictionary] = [
+	{"title": "PRESTO. KEEP UP.", "haste": 1.25},
+	{"title": "NOCTURNE. WHO TOOK THE LIGHT?", "dark": 0.3},
+	{"title": "TREMBLING AND TRILLING", "only": {"tremolo": 1.0, "trill": 1.0, "note": 1.0}},
+	{"title": "ONE MORE GUEST", "boss": true},
+	{"title": "TUTTI. ALL OF THEM.", "extra": 3},
+	{"title": "THREE IS A CROWD", "only": {"triad": 2.0, "note": 1.0}},
+	{"title": "THE WHOLE ORCHESTRA", "only": {"conductor": 1.0, "half": 3.0, "note": 3.0}},
+	{"title": "THE GUESTS KEEP COMING", "boss": true},
+]
+const SECONDS_PER_REMIX: float = 38.0
+## A boss in the endless mode only plays the first phrases of its piece, and brings this many others.
+const BOSS_PHRASES: int = 3
+const BOSS_CROWD: int = 3
+const BOSS_HEALTH: int = 2
 ## By difficulty: how fast the timeline goes, how fast enemies move, and how long the wait between groups is.
 ## The speeds, the ship's own and the stop after a shot (its cooldown) belong together: whoever walks between two
 ## shots stays ahead of the horde, and whoever stands still doesn't. tests/bot.gd shows how that comes out.
@@ -91,6 +121,11 @@ var was_unbreakable: bool = false
 ## Where on the way around the screen the group comes from, or -1 for a new one. From all sides at once there
 ## would be no way out.
 var side: float = -1.0
+## The rule of this stage, if it has one, and the boss that is here.
+var remix: Dictionary = {}
+var boss: EnemyNote
+## Those that have not been here yet.
+var guests: Array = []
 var random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -126,6 +161,8 @@ func _physics_process(delta: float) -> void:
 	# Not an "else": what is new after a practice has to be known before the horde can come.
 	if is_practising:
 		return
+	if is_instance_valid(boss):
+		return
 	if waiting:
 		held_back += delta
 	else:
@@ -139,14 +176,23 @@ func _physics_process(delta: float) -> void:
 func _look_for_news(delta: float) -> void:
 	if is_endless:
 		elapsed += delta
-		if next_step < TIMELINE.size() and elapsed >= TIMELINE[next_step].from:
-			waiting.append(TIMELINE[next_step])
+		var step: Dictionary = _get_step(next_step)
+		if elapsed >= step.from:
+			waiting.append(step)
 			next_step += 1
 	since_chord += delta
 	if "triad" in kinds and (known_chords.is_empty() or since_chord >= SECONDS_PER_CHORD):
 		since_chord = 0.0
 		if _get_new_chords():
 			waiting.append({"kind": "triad", "weight": kinds.triad})
+
+
+## The timeline, and then the remixes for ever.
+func _get_step(index: int) -> Dictionary:
+	if index < TIMELINE.size():
+		return TIMELINE[index]
+	var beyond: int = index - TIMELINE.size()
+	return REMIXES[beyond % REMIXES.size()].merged({"from": TIMELINE[-1].from + SECONDS_PER_REMIX * (beyond + 1)})
 
 
 func _on_timer_timeout() -> void:
@@ -156,7 +202,10 @@ func _on_timer_timeout() -> void:
 	if waiting:
 		if _count_enemies() == 0 and player.stats.health:
 			if _is_stage_next():
-				_fly_to_stage()
+				if stage:
+					_offer_upgrades()
+				else:
+					_fly_to_stage()
 			else:
 				_practise_step(waiting.pop_front())
 			return
@@ -164,8 +213,8 @@ func _on_timer_timeout() -> void:
 			enemy_generator_timer_node.start(SHORTEST_WAIT)
 			return
 	side = -1.0
-	for i in GROUP_SIZE + _get_extra_enemies():
-		if _count_enemies() < max_enemies:
+	for i in GROUP_SIZE + _get_extra_enemies() + remix.get("extra", 0):
+		if _count_enemies() < (BOSS_CROWD if is_instance_valid(boss) else max_enemies):
 			var kind: String = _pick_kind()
 			spawn(kind, known_chords.pick_random() if kind == "triad" else tones)
 
@@ -174,10 +223,22 @@ func _is_stage_next() -> bool:
 	return is_endless and stage < next_step
 
 
+## Something to take along before the flight. Until it is chosen nothing else goes on.
+func _offer_upgrades() -> void:
+	set_physics_process(false)
+	enemy_generator_timer_node.stop()
+	var picker: Control = (get_tree().get_first_node_in_group("hud") as CanvasLayer).card_picker_node
+	player.add_upgrade(await picker.offer(Upgrades.pick(player.upgrades, player.stats.health, player.stats.base_health), player.upgrades))
+	get_tree().call_group("hud", "show_upgrades", player.upgrades)
+	_fly_to_stage()
+
+
 ## The practice comes after the flight. Until then nothing else goes on.
 func _fly_to_stage() -> void:
 	get_tree().call_group("hud", "fly_to_stage", stage, waiting[0].title)
+	Audio.song = stage % Audio.SONGS.size()
 	stage = next_step
+	_set_remix({})
 	set_physics_process(false)
 	enemy_generator_timer_node.start(Transition.FLIGHT_SECONDS)
 
@@ -192,6 +253,14 @@ func _count_enemies() -> int:
 
 func _practise_step(step: Dictionary) -> void:
 	held_back = 0.0
+	# The flight here has stopped it.
+	set_physics_process(true)
+	if step.has("boss"):
+		_bring_boss()
+		return
+	if not step.has("kind") and not step.has("tones"):
+		_set_remix(step)
+		return
 	var kind: String = step.get("kind", "note")
 	tones = tones + step.get("tones", [])
 	if step.has("kind"):
@@ -210,6 +279,31 @@ func _practise_step(step: Dictionary) -> void:
 			var notes: Array[Note] = Note.from_tones(step.tones)
 			var names: Array = notes.map(func(note: Note) -> String: return note.get_display_name())
 			get_tree().call_group("hud", "hold_banner", "  ".join(names), "Play them with  " + "  ".join(notes.map(NoteKeys.get_note_key)))
+
+
+func _set_remix(step: Dictionary) -> void:
+	# A chapter of the story sets its own light.
+	if is_endless:
+		get_tree().call_group("arena", "set_light", step.get("dark", 1.0))
+	remix = step
+
+
+## One that has not been here in this run, with the first phrases of its piece.
+func _bring_boss() -> void:
+	if guests.is_empty():
+		guests = Bosses.LIST.duplicate()
+	var piece: Dictionary = guests.pop_at(random.randi() % guests.size())
+	EnemyPiece.piece = piece.merged({"song": piece.song.slice(0, BOSS_PHRASES)}, true)
+	Audio.set_boss(piece.beat)
+	side = -1.0
+	boss = spawn("piece", [])
+	var damage_before: int = player.stats.damage_taken
+	boss.died.connect(func() -> void:
+		boss = null
+		Audio.set_boss()
+		player.heal(BOSS_HEALTH)
+		get_tree().call_group("hud", "slam", "%s RANK" % Bosses.get_rank(player.stats.damage_taken - damage_before), "%s HAS LEFT" % piece.title))
+	get_tree().call_group("hud", "show_banner", piece.title, piece.hint)
 
 
 func _get_new_chords() -> Array:
@@ -268,7 +362,7 @@ func spawn_lesson(kind: String, enemy_tones: Array, offset: Vector2) -> EnemyNot
 func spawn(kind: String, enemy_tones: Array, at: Vector2 = Vector2.INF) -> EnemyNote:
 	var enemy: EnemyNote = SCENES[kind].instantiate()
 	enemy.tones = enemy_tones
-	enemy.speed = int(enemy.speed * difficulty.speed * minf(1.0 + elapsed / SPEED_UP_SECONDS * (MAX_SPEED_UP - 1.0), MAX_SPEED_UP))
+	enemy.speed = int(enemy.speed * difficulty.speed * remix.get("haste", 1.0) * minf(1.0 + elapsed / SPEED_UP_SECONDS * (MAX_SPEED_UP - 1.0), MAX_SPEED_UP))
 	enemy.position = _pick_position() if at == Vector2.INF else at
 	get_parent().add_sibling(enemy)
 	spawned.emit(enemy)
@@ -276,7 +370,8 @@ func spawn(kind: String, enemy_tones: Array, at: Vector2 = Vector2.INF) -> Enemy
 
 
 func _pick_kind() -> String:
-	return kinds.keys()[random.rand_weighted(PackedFloat32Array(kinds.values()))]
+	var weights: Dictionary = remix.get("only", kinds)
+	return weights.keys()[random.rand_weighted(PackedFloat32Array(weights.values()))]
 
 
 func _pick_position() -> Vector2:

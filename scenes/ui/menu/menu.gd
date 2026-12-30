@@ -30,6 +30,7 @@ static var opens_bosses: bool = false
 @onready var player: Player = get_tree().get_first_node_in_group("players") as Player
 @onready var main_node: Control = $Main
 @onready var title_node: Label = $Main/List/Title
+@onready var drifting_notes_node: Control = $DriftingNotes
 @onready var subtitle_node: Label = $Main/List/Subtitle
 @onready var results_node: Label = $Main/List/Results
 @onready var gap_node: Control = $Main/List/Gap
@@ -58,6 +59,7 @@ static var opens_bosses: bool = false
 
 var current: screen
 var is_best: bool = false
+var panel_tween: Tween
 ## The action that gets the next key that is pressed.
 var waiting_action: String = ""
 
@@ -143,10 +145,18 @@ func _open(which: screen) -> void:
 	title_node.text = ["CHORDSTRIKE", "PAUSED", "GAME OVER"][which]
 	if which == screen.TITLE and not Settings.get_value("tutorial_done"):
 		subtitle_node.text = "NEW HERE? START WITH THE TUTORIAL."
+	title_node.drop()
+	drifting_notes_node.visible = which == screen.TITLE
 	subtitle_node.visible = which != screen.PAUSE
-	results_node.visible = which == screen.GAME_OVER
+	results_node.visible = which == screen.GAME_OVER or which == screen.PAUSE and director.generator.is_endless
+	if which == screen.PAUSE and director.generator.is_endless:
+		var taken: PackedStringArray = director.hud.upgrades_node.text.split("\n")
+		results_node.text = "STAGE  %d" % director.generator.stage
+		# Many of them would push the buttons off the screen in a list.
+		for i in range(0, taken.size(), 4):
+			results_node.text += "\n" + "     ".join(taken.slice(i, i + 4))
 	gap_node.custom_minimum_size.y = TITLE_GAP if which == screen.TITLE else GAP
-	dim_node.color.a = 0.25 if which == screen.TITLE else 0.72
+	dim_node.color.a = [0.25, 0.72, 0.86][which]
 	buttons_node.custom_minimum_size.x = TITLE_WIDTH if which == screen.TITLE else BUTTON_WIDTH
 	resume_node.visible = which == screen.PAUSE
 	for button in [story_node, bosses_button_node, endless_node, tutorial_node]:
@@ -158,6 +168,9 @@ func _open(which: screen) -> void:
 	Pointer.set_aiming(false)
 	if which == screen.TITLE:
 		Audio.allowed_layers = Audio.LAYERS.size()
+		Audio.set_boss()
+		# Whoever has brought the song back hears it from then on.
+		Audio.song = Audio.LOST_SONG if Settings.get_value("story_chapter") >= Story.CHAPTERS.size() else Audio.USUAL_SONG
 	Audio.set_muffled(which != screen.TITLE)
 	get_tree().paused = true
 	show()
@@ -178,6 +191,7 @@ func _show_main() -> void:
 	bosses_node.hide()
 	keys_node.hide()
 	main_node.show()
+	_fade_in(main_node)
 	controls_node.visible = current != screen.GAME_OVER
 	match current:
 		screen.TITLE:
@@ -192,6 +206,15 @@ func _show_panel(panel: Control) -> void:
 	main_node.hide()
 	controls_node.hide()
 	panel.show()
+	_fade_in(panel)
+
+
+func _fade_in(panel: Control) -> void:
+	if panel_tween:
+		panel_tween.custom_step(1.0)
+	panel_tween = create_tween().set_parallel()
+	panel_tween.tween_property(panel, "modulate:a", 1.0, 0.16).from(0.0)
+	panel_tween.tween_property(panel, "position:y", 0.0, 0.2).from(26.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## One button per chapter. Those after the first unfinished one are locked.
@@ -202,12 +225,17 @@ func _setup_chapters() -> void:
 		button.disabled = i > reached
 		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
 		button.text = "%d   %s" % [i + 1, "?" if button.disabled else Story.CHAPTERS[i].title]
+		var rank: String = Settings.get_value("story_ranks").get(Story.CHAPTERS[i].title, "")
+		if rank in Bosses.RANKS and not button.disabled:
+			button.text += "   " + rank
+			button.add_theme_color_override("font_color", Bosses.RANK_COLORS[rank])
 		button.pressed.connect(_start.bind(Director.mode.STORY, i))
 
 
 ## All of them are open from the start, and those that are beaten are marked.
 func _setup_bosses() -> void:
 	var beaten: Array = Settings.get_value("bosses_beaten")
+	var ranks: Dictionary = Settings.get_value("boss_ranks")
 	var count: int = 0
 	for i in Bosses.LIST.size():
 		var button: Button = boss_list_node.get_child(i)
@@ -215,10 +243,15 @@ func _setup_bosses() -> void:
 		button.text = "%d   %s" % [i + 1, title]
 		if title in beaten:
 			count += 1
-			button.text += "  *"
-			button.add_theme_color_override("font_color", BEATEN_COLOR)
+			# Those that were beaten before there were ranks have none.
+			var rank: String = ranks.get(title, "")
+			button.text += "   " + (rank if rank in Bosses.RANKS else "*")
+			button.add_theme_color_override("font_color", Bosses.RANK_COLORS.get(rank, BEATEN_COLOR))
 		button.pressed.connect(_start.bind(Director.mode.BOSS, i))
-	($Bosses/Panel/List/Beaten as Label).text = "%d OF %d BEATEN" % [count, Bosses.LIST.size()]
+	($Bosses/Panel/List/Beaten as Label).text = "%d OF %d BEATEN     S: WITHOUT A SCRATCH" % [count, Bosses.LIST.size()]
+	var concert: Button = $Bosses/Panel/List/Concert
+	concert.text = "THE WHOLE CONCERT: ALL %d IN A ROW     BEST %d" % [Bosses.LIST.size(), Settings.get_value("concert_best")]
+	concert.pressed.connect(_start.bind(Director.mode.CONCERT))
 
 
 func _start(which: Director.mode, chapter: int = 0) -> void:
@@ -301,14 +334,18 @@ func _on_player_died() -> void:
 	var lines: PackedStringArray = []
 	if Director.current_mode == Director.mode.STORY:
 		subtitle_node.text = Story.CHAPTERS[Director.chapter].title
+	elif Director.current_mode == Director.mode.CONCERT:
+		subtitle_node.text = "%d OF %d PIECES" % [director.pieces_played, Bosses.LIST.size()]
 	elif Director.current_mode == Director.mode.BOSS:
 		subtitle_node.text = Bosses.LIST[Director.chapter].title
 	else:
 		subtitle_node.text = "SCORE  %d" % stats.score
 		lines.append("NEW BEST!" if _save_best() else "BEST  %d" % Settings.get_value(_get_best_key()))
+		lines.append("STAGE  %d" % director.generator.stage)
 	var seconds: int = int(stats.time_survived)
 	lines.append("TIME  %d:%02d" % [seconds / 60, seconds % 60])
 	lines.append("MAX COMBO  %d" % stats.max_combo)
+	lines.append("LONGEST ON THE BEAT  %d" % stats.max_groove)
 	lines.append("ACCURACY  %d%%" % roundi(stats.get_accuracy() * 100.0))
 	results_node.text = "\n".join(lines)
 	_open(screen.GAME_OVER)

@@ -1,6 +1,7 @@
 extends Node
 ## Checks the rules of the game in the real level. Exits with 1 if anything fails.
-##     godot --headless --fixed-fps 60 res://tests/Tests.tscn
+##     godot --headless --fixed-fps 60 res://tests/Tests.tscn -- [part/parts]
+## With "2/4" it runs the second quarter of them, so that four processes can share the work.
 
 const LEVEL: PackedScene = preload("res://scenes/levels/level_test/LevelTest.tscn")
 const Menu = preload("res://scenes/ui/menu/menu.gd")
@@ -27,10 +28,14 @@ func _ready() -> void:
 	OS.add_logger(reports)
 	var own_path: String = Settings.path
 	var own_settings: String = FileAccess.get_file_as_string(own_path)
-	Settings.path = "user://test_settings.cfg"
+	Settings.path = "user://test_settings_%d.cfg" % OS.get_process_id()
+	Audio.counts_beats = false
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	for test in ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition", "_test_boss_data", "_test_boss_fights", "_test_boss_ring", "_test_hazards", "_test_boss_mode"]:
+	var tests: Array = ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition", "_test_boss_data", "_test_boss_fights", "_test_boss_ring", "_test_hazards", "_test_boss_mode", "_test_endless_boss", "_test_upgrades", "_test_card_picker", "_test_half", "_test_trill", "_test_conductor", "_test_on_beat", "_test_ranks", "_test_concert", "_test_remixes", "_test_songs", "_test_new_best"]
+	var part: PackedStringArray = (OS.get_cmdline_user_args() + PackedStringArray(["1/1"]))[0].split("/")
+	for i in range(int(part[0]) - 1, tests.size(), int(part[1])):
+		var test: String = tests[i]
 		await _load_level()
 		await call(test)
 		_check(reports.count == 0, "%d errors or warnings from the engine" % reports.count)
@@ -309,8 +314,13 @@ func _test_timeline() -> void:
 	var hints: Array[String] = []
 	while generator.next_step < generator.TIMELINE.size() or generator.waiting or generator.is_practising:
 		if not generator.is_practising and generator.waiting.is_empty():
-			generator.elapsed = 1000.0
+			generator.elapsed = generator.TIMELINE[generator.next_step].from
 		for enemy in _next_in(generator):
+			if generator.boss:
+				_check(enemy == generator.boss and enemy.song.size() == generator.BOSS_PHRASES, "a boss comes alone, with the start of its piece")
+				generator.boss = null
+				enemy.free()
+				continue
 			hints.append(level.get_node("Hud").banner_hint_node.text)
 			_check(enemy.display_name in ["NOTE", "TRIAD"] or enemy.hint in hints, "the first %s comes with its hint" % enemy.display_name)
 			enemy.free()
@@ -318,17 +328,21 @@ func _test_timeline() -> void:
 	var all: Array = generator.tones.duplicate()
 	all.sort()
 	_check(all == Note.tone.values(), "a run ends with every note")
-	_check(generator.kinds.size() == 5, "and every kind of enemy")
+	_check(generator.kinds.size() == 8, "and every kind of enemy")
 	generator.stop()
 
 
 func _test_silence() -> void:
-	var enemy: EnemyNote = _spawn("silence")
+	EnemyPiece.piece = Story.SILENCE
+	var enemy: EnemyNote = _spawn("piece")
+	enemy.set_process(false)
+	enemy.is_called = true
 	_shoot(enemy, enemy.notes[1].tone_played)
 	_check(enemy.notes.size() == Story.SONG[0].size(), "the song has to be played in order")
 	for tones in Story.SONG:
 		# The throw after a phrase is over long before the next one is played.
 		enemy.push_velocity = Vector2.ZERO
+		enemy.is_called = true
 		for tone in tones:
 			_shoot(enemy, tone)
 	_check(enemy.is_final() and not enemy.is_queued_for_deletion(), "after the song only a chord is left")
@@ -338,6 +352,7 @@ func _test_silence() -> void:
 	_check(not enemy.is_queued_for_deletion(), "and it has to be the right one")
 	enemy.chord_hit(_notes([Note.tone.E, Note.tone.C2, Note.tone.A]))
 	_check(enemy.is_queued_for_deletion(), "in any order")
+	EnemyPiece.piece = Bosses.LIST[0]
 
 
 func _test_story_data() -> void:
@@ -373,6 +388,9 @@ func _test_story_progress() -> void:
 	director._play_chapter(finished_at_once)
 	director.ticked.emit(3.0)
 	_check(Settings.get_value("story_chapter") == 1, "and is saved when it is the furthest")
+	_check(Settings.get_value("story_ranks") == {Story.CHAPTERS[0].title: "S"}, "with its rank")
+	director._save_rank("story_ranks", Story.CHAPTERS[0].title, 9)
+	_check(Settings.get_value("story_ranks") == {Story.CHAPTERS[0].title: "S"}, "which a worse one doesn't replace")
 
 
 func _test_chord_lesson() -> void:
@@ -487,8 +505,13 @@ func _next_in(generator: Path2D) -> Array:
 	if not generator.is_practising:
 		var stage: int = generator.stage
 		generator._on_timer_timeout()
+		var picker: Control = level.get_node("Hud").card_picker_node
+		if picker.visible:
+			picker.hide()
+			picker.picked.emit("encore")
 		if generator.stage != stage:
 			# The flight to a new stage comes first.
+			generator.set_physics_process(true)
 			generator._on_timer_timeout()
 	return get_tree().get_nodes_in_group("enemies")
 
@@ -611,7 +634,7 @@ func _test_practice_in_story() -> void:
 				director.ticked.emit(5.0)
 				_check(director.progress == 0.0, "and its clock waits")
 			enemies[0].free()
-		_check(practised == [3, 2, 4, 3, 2, 3, 5, 0][i], "chapter %d has %d to practise" % [i + 1, practised])
+		_check(practised == [3, 2, 4, 3, 2, 5, 2, 2, 5, 0][i], "chapter %d has %d to practise" % [i + 1, practised])
 	_check(player.unbreakable and generator._count_enemies() == 1, "a boss plays its first phrase alone, and can't win yet")
 	var silence: EnemyNote = get_tree().get_first_node_in_group("enemies")
 	silence.phrase_played.emit(1)
@@ -677,7 +700,7 @@ func _test_multiplier() -> void:
 		player.stats.combo = 5
 		var hud: CanvasLayer = level.get_node("Hud")
 		_check(hud.combo_node.visible, "every mode shows the combo")
-		_check(hud.multiplier_node.visible == (which not in [Director.mode.STORY, Director.mode.BOSS]), "but the story and the bosses have no score for it to multiply")
+		_check(hud.multiplier_node.visible == (which in [Director.mode.ENDLESS, Director.mode.TUTORIAL]), "but the story and the bosses have no score for it to multiply")
 	Director.current_mode = Director.mode.ENDLESS
 
 
@@ -1260,6 +1283,11 @@ func _test_stages() -> void:
 	generator.next_step = 2
 	generator.waiting.assign([generator.TIMELINE[1]])
 	generator._on_timer_timeout()
+	var picker: Control = level.get_node("Hud").card_picker_node
+	_check(picker.visible and generator.stage == 1, "from the second on there is something to pick before")
+	picker.take(0)
+	await _seconds(picker.LEAVE_SECONDS + 0.1)
+	_check(not picker.visible and player.upgrades.size() == 1, "which is taken along")
 	await _seconds(transition.CLOSE_SECONDS + 0.3)
 	_check(transition.title == "STAGE 2" and not arena.floor_material.get_shader_parameter("line_color").is_equal_approx(first_color), "and the second brings another one")
 	generator.stop()
@@ -1402,3 +1430,194 @@ func _test_boss_mode() -> void:
 	_check(Settings.get_value("bosses_beaten") == [Bosses.LIST[3].title], "whoever beats it has it marked")
 	_check(Settings.defaults.bosses_beaten.is_empty(), "in the save, not in the defaults")
 	EnemyPiece.piece = Bosses.LIST[0]
+
+
+func _test_endless_boss() -> void:
+	var generator: Path2D = player.get_node("Path2D")
+	generator.is_endless = true
+	generator.kinds = {"note": 1.0}
+	generator.tones = [Note.tone.C]
+	generator.elapsed = 60.0
+	player.stats.health = 5
+	generator.set_physics_process(false)
+	generator._practise_step({"boss": true})
+	_check(generator.is_physics_processing(), "the run goes on after the flight to a boss")
+	_check(Audio.is_boss, "a boss brings its drums")
+	generator._physics_process(100.0)
+	_check(generator.elapsed == 60.0 and generator.waiting.is_empty(), "and the stages wait for it")
+	for i in 3:
+		generator._on_timer_timeout()
+	_check(generator._count_enemies() == generator.BOSS_CROWD, "it is not alone, but there is room to dodge")
+	generator.boss._die(Color.WHITE)
+	_check(player.stats.health == 5 + generator.BOSS_HEALTH and not Audio.is_boss, "beating it heals, and the music comes back")
+	generator.stop()
+
+
+func _test_upgrades() -> void:
+	var Upgrades: GDScript = preload("res://scenes/player/upgrades.gd")
+	for i in 20:
+		var picked: Array = Upgrades.pick({"allegro": 3}, 3, 10)
+		_check(picked.size() == 3 and "encore" in picked and "allegro" not in picked, "whoever is hurt can heal, and nothing is offered too often")
+	var everything: Dictionary = {}
+	for id: String in Upgrades.LIST:
+		everything[id] = Upgrades.LIST[id].max
+	_check(Upgrades.pick(everything, 10, 10) == ["encore"], "in the end only health is left")
+
+	player.add_upgrade("resonance")
+	var first: EnemyNote = _spawn("note", _notes([Note.tone.C]))
+	var same: EnemyNote = _spawn("note", _notes([Note.tone.C]), Vector2(700, 200))
+	var different: EnemyNote = _spawn("note", _notes([Note.tone.D]), Vector2(700, -200))
+	_shoot(first, Note.tone.C)
+	_check(same.is_queued_for_deletion() and not different.is_queued_for_deletion(), "a note jumps on to whoever waits for the same")
+	player.add_upgrade("ostinato")
+	player.stats.combo = 9
+	player.stats.combo = 10
+	await get_tree().process_frame
+	_check(not is_instance_valid(different) or different.is_queued_for_deletion(), "ten in a row take a note from the nearest")
+	player.add_upgrade("pianissimo")
+	var last: EnemyNote = _spawn("note", _notes([Note.tone.E]))
+	_shoot(last, Note.tone.F)
+	_check(player.stats.combo == 5, "a wrong note can cost only half")
+	player.add_upgrade("sustain")
+	player.stats.chord_charge = 0.0
+	for i in 8:
+		player.stats.add_right_note()
+	_check(player.stats.chord_charge == 1.0, "the ring can need less")
+	player.add_upgrade("da_capo")
+	player.stats.health = 1
+	player.take_damage()
+	_check(player.stats.health == Upgrades.DA_CAPO_HEALTH, "there can be a second chance")
+	player.invincibility_node.stop()
+	player.take_damage(99)
+	_check(player.stats.health == 0, "but no third")
+
+
+func _test_card_picker() -> void:
+	var picker: Control = level.get_node("Hud").card_picker_node
+	var got: Array = []
+	var ask: Callable = func() -> void: got.append(await picker.offer(["allegro", "encore", "fermata"], {}))
+	ask.call()
+	await _press(Note.tone.D)
+	_check(picker.taken == -1 and player.stats.notes_played == 0, "a note that was meant for the last enemy takes nothing")
+	await _seconds(picker.ARM_SECONDS + 0.1)
+	await _press(Note.tone.D)
+	await _seconds(picker.LEAVE_SECONDS + 0.1)
+	_check(got == ["encore"] and not picker.visible, "after a moment it takes its card")
+
+
+func _test_half() -> void:
+	var half: EnemyNote = _spawn("half", _notes([Note.tone.E]))
+	half.tones = Note.NOTE_NATURAL_TONES
+	_shoot(half, Note.tone.E)
+	var quarters: Array = get_tree().get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool: return not enemy.is_queued_for_deletion())
+	var tones: Array = quarters.map(func(enemy: EnemyNote) -> int: return enemy.notes[0].tone_played)
+	tones.sort()
+	_check(tones == [Note.tone.D, Note.tone.F], "a half note breaks into its two neighbours")
+
+
+func _test_trill() -> void:
+	var trill: EnemyNote = _spawn("trill", _notes([Note.tone.C]))
+	trill.other = Note.new(Note.tone.D)
+	trill._process(trill.GRACE + 0.1)
+	_check(trill.wants(Note.new(Note.tone.C)) and not trill.wants(Note.new(Note.tone.D)), "only what it shows counts")
+	trill._process(trill.SECONDS_PER_TURN)
+	_check(trill.notes[0].tone_played == Note.tone.D, "then it turns")
+	_check(trill.wants(Note.new(Note.tone.C)), "a shot on its way still counts")
+	trill._process(trill.GRACE + 0.1)
+	_check(not trill.wants(Note.new(Note.tone.C)), "but not for long")
+
+
+func _test_conductor() -> void:
+	var conductor: EnemyNote = _spawn("conductor", _notes([Note.tone.C, Note.tone.D]), Vector2(300, 0))
+	conductor.speed = 100
+	_check(conductor._get_walk_velocity(Vector2.LEFT).x < 0.0, "alone it has to come")
+	var other: EnemyNote = _spawn("note", [], Vector2(700, 0))
+	_check(conductor._get_walk_velocity(Vector2.LEFT).x > 0.0, "with others it keeps away")
+	conductor._process(conductor.SECONDS_PER_BEAT)
+	_check(other.rush > 0.0 and conductor.rush == 0.0, "and makes them run")
+
+
+func _test_on_beat() -> void:
+	player.stats.add_right_note(true)
+	player.stats.add_right_note(true)
+	_check(player.stats.combo == 4 and player.stats.groove == 2 and player.stats.chord_charge == 0.4, "on the beat a note counts twice")
+	player.stats.add_right_note()
+	_check(player.stats.combo == 5 and player.stats.groove == 0, "next to it once")
+
+
+func _test_ranks() -> void:
+	_check([0, 1, 4, 9].map(Bosses.get_rank) == ["S", "A", "B", "C"], "ranks go by what was lost")
+	for piece in Bosses.LIST:
+		var beats: float = piece.beat / piece.unit
+		_check(is_equal_approx(beats, roundf(beats)), piece.title + " keeps time with its drums")
+
+
+func _test_concert() -> void:
+	var director: Node = level.get_node("Director")
+	director._play_concert()
+	director.ticked.emit(3.0)
+	var boss: EnemyNote = get_tree().get_first_node_in_group("enemies")
+	_check(boss.song == Bosses.LIST[0].song, "the concert begins with the first piece")
+	for i in range(1, boss.song.size() + 1):
+		boss.phrase_played.emit(i)
+	boss._die(Color.WHITE)
+	director.ticked.emit(0.1)
+	_check(director.pieces_played == 1 and Settings.get_value("concert_best") == 1, "every piece counts at once")
+	_check(Settings.get_value("boss_ranks") == {Bosses.LIST[0].title: "S"}, "with its rank")
+	director.ticked.emit(3.0)
+	await _seconds(1.0)
+	director.ticked.emit(3.0)
+	boss = get_tree().get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool: return not enemy.is_queued_for_deletion())[0]
+	_check(boss.song == Bosses.LIST[1].song and director.progress == 0.0, "then the next one comes by itself")
+	EnemyPiece.piece = Bosses.LIST[0]
+
+
+func _test_remixes() -> void:
+	var generator: Path2D = player.get_node("Path2D")
+	generator.is_endless = true
+	var last: float = 0.0
+	for i in 40:
+		var step: Dictionary = generator._get_step(i)
+		_check(step.from > last or i == 0, "stage %d comes after the one before" % (i + 1))
+		last = step.from
+	generator.tones = Note.tone.values()
+	generator.kinds = {"note": 1.0}
+	generator.held_back = 5.0
+	generator._practise_step(generator.REMIXES[2])
+	_check(not generator.is_practising and generator._pick_kind() in generator.REMIXES[2].only, "a remix has its own rule at once")
+	generator._set_remix({})
+	_check(generator._pick_kind() == "note", "which ends with it")
+	generator.stop()
+
+
+func _test_songs() -> void:
+	var audible: Callable = func() -> Array:
+		return range(Audio.music.stream_count).filter(func(i: int) -> bool: return Audio._get_layer_target(i) == 0.0)
+	Audio.set_intensity(0)
+	Audio.song = Audio.USUAL_SONG
+	_check(audible.call() == [0], "without a combo only the first layer plays")
+	Audio.set_intensity(15)
+	_check(audible.call() == [0, 1, 2], "and with a big one all of them")
+	Audio.song = Audio.LOST_SONG
+	_check(audible.call() == [3, 4, 5], "the other song has its own")
+	Audio.set_boss(0.6)
+	_check(audible.call() == [6], "a boss only brings its drums")
+	Audio.set_boss()
+	Audio.song = Audio.USUAL_SONG
+	Audio.set_intensity(0)
+
+
+func _test_new_best() -> void:
+	Settings.set_value("best_score_normal", 500)
+	level.free()
+	Menu.skip_title = true
+	Director.current_mode = Director.mode.ENDLESS
+	level = LEVEL.instantiate()
+	add_child(level)
+	player = get_tree().get_first_node_in_group("players")
+	player.get_node("Path2D").stop()
+	var hud: CanvasLayer = level.get_node("Hud")
+	player.stats.score = 500
+	_check(not hud.has_beaten_best, "the same score again is no record")
+	player.stats.score = 501
+	_check(hud.has_beaten_best and hud.best_node.text == "NEW BEST", "one more is, and it is told at once")

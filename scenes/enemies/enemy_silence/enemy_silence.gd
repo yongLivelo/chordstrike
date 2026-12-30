@@ -13,8 +13,16 @@ var base_color: Color = Color(0.7, 0.72, 0.95)
 var phrase: int = 0
 
 
+func _init() -> void:
+	can_resonate = false
+
+
 func _pick_notes() -> Array[Note]:
 	return Note.from_tones(song[0])
+
+
+func _get_phrase() -> Array:
+	return final_chord if is_final() else song[phrase]
 
 
 func is_final() -> bool:
@@ -74,6 +82,14 @@ func _remove_note(index: int) -> void:
 			player.stats.chord_charge = 1.0
 			var keys: String = "  ".join(notes.map(NoteKeys.get_note_keys))
 			get_tree().call_group("hud", "show_banner", "ONE LAST CHORD", "Press the key %s, then  %s" % [NoteKeys.get_key_name("chord").capitalize(), keys])
+
+
+func _die(color: Color) -> void:
+	get_tree().call_group("hud", "clear_banner")
+	player._slow_down(0.2, 0.35)
+	for i in 3:
+		get_tree().call_group("arena", "burst", global_position + Vector2.from_angle(TAU / 3.0 * i) * 60.0, Note.new(final_chord[i]).get_color(), 2.0)
+	super(color)
 
 
 func _draw() -> void:

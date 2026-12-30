@@ -41,7 +41,8 @@ func _draw() -> void:
 	for goal in get_tree().get_nodes_in_group("goals"):
 		draw_circle(to_map * goal.global_position, 8.0, goal.COLOR, false, 3.0, true)
 	for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
-		draw_circle(to_map * enemy.global_position, 4.5, enemy.notes[0].get_color() if enemy.notes else Color.GRAY, true, -1.0, true)
+		# Only a boss can't be hurt by what jumps over from others.
+		draw_circle(to_map * enemy.global_position, 4.5 if enemy.can_resonate else 9.0, enemy.notes[0].get_color() if enemy.notes else Color.GRAY, true, -1.0, true)
 		if enemy == player.target_node.enemy:
 			draw_circle(to_map * enemy.global_position, 8.5, Color.WHITE, false, 2.0, true)
 

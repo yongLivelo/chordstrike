@@ -7,9 +7,14 @@ const METER_RADIUS: float = 82.0
 var color: Color = Color.WHITE
 var charge: float = 0.0
 var recoil: float = 0.0
+## One note circles the ship for every tenth of the combo.
+var combo: int = 0
+var age: float = 0.0
+const MOST_SATELLITES: int = 8
 
 
 func _process(delta: float) -> void:
+	age += delta
 	recoil = move_toward(recoil, 0.0, 6.0 * delta)
 	queue_redraw()
 
@@ -29,6 +34,15 @@ func _draw() -> void:
 	_draw_closed(_get_hexagon(RADIUS - 14.0), Color(color, 0.35), 2.0)
 	draw_circle(Vector2.ZERO, 11.0 + 5.0 * beat, color, true, -1.0, true)
 	draw_circle(Vector2.ZERO, 26.0 + 4.0 * beat, Color(color, 0.5), false, 2.0, true)
+
+	# It closes in on every beat, which is the moment to play.
+	if Audio.has_beat():
+		var closing: float = 1.0 - beat
+		draw_circle(Vector2.ZERO, METER_RADIUS + 12.0 + 62.0 * beat, Color(1, 1, 1, 0.34 * closing * closing), false, 3.0, true)
+	var satellites: int = mini(combo / 10, MOST_SATELLITES)
+	for i in satellites:
+		var place: Vector2 = Vector2.from_angle(age * 1.8 + TAU / satellites * i) * (METER_RADIUS + 22.0)
+		draw_circle(place, 7.0 + 3.0 * beat, Note.new([0, 2, 4, 5, 7, 9, 11, 12][i]).get_color(), true, -1.0, true)
 
 	if charge > 0.0:
 		var full: bool = charge >= 1.0

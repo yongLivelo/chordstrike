@@ -7,6 +7,7 @@ enum mode {
 	STORY,
 	TUTORIAL,
 	BOSS,
+	CONCERT,
 }
 const GoalRing = preload("res://scenes/story/goal_ring.gd")
 const EnemyGenerator = preload("res://scenes/player/enemy_generator.gd")
@@ -33,6 +34,12 @@ static var chapter: int = 0
 ## How far the goal of the chapter is.
 var progress: float = 0.0
 var fell_at: Vector2
+## In the whole concert, and how much health comes back after each.
+var pieces_played: int = 0
+const CONCERT_HEALTH: int = 3
+## So many more enemies at once at the end of a chapter than at its start.
+const LAST_CROWD: int = 4
+const HARD_CROWD: int = 3
 
 
 func _process(delta: float) -> void:
@@ -41,7 +48,9 @@ func _process(delta: float) -> void:
 
 func start() -> void:
 	Audio.allowed_layers = Audio.LAYERS.size()
-	hud.show_scores(current_mode == mode.ENDLESS, current_mode not in [mode.STORY, mode.BOSS])
+	Audio.set_boss()
+	Audio.song = Audio.LOST_SONG if current_mode == mode.STORY and chapter >= Story.SONG.size() else Audio.USUAL_SONG
+	hud.show_scores(current_mode == mode.ENDLESS, current_mode in [mode.ENDLESS, mode.TUTORIAL])
 	match current_mode:
 		mode.ENDLESS:
 			generator.start_endless()
@@ -51,6 +60,8 @@ func start() -> void:
 			_play_tutorial()
 		mode.BOSS:
 			_play_boss(Bosses.LIST[chapter])
+		mode.CONCERT:
+			_play_concert()
 
 
 func _wait(seconds: float) -> void:
@@ -91,26 +102,43 @@ func _play_chapter(data: Dictionary) -> void:
 	if data.goal != "phrases":
 		generator.start()
 	# The dead don't win.
+	var calls: Dictionary = data.get("calls", {}).duplicate()
 	while progress < data.amount or player.stats.health == 0:
 		hud.show_task("%s   %d / %d" % [data.task, progress, data.amount])
+		# The closer the end, the more of them.
+		if data.goal != "phrases":
+			generator.max_enemies = data.crowd + int(LAST_CROWD * progress / data.amount) + (HARD_CROWD if Settings.get_value("difficulty") == Settings.difficulty_level.HARD else 0)
+		# Somebody has something to say in the middle of it.
+		for share: float in calls.keys():
+			if progress >= share * data.amount and player.stats.health:
+				hud.show_banner(calls[share][0], calls[share][1])
+				calls.erase(share)
 		await ticked
 
 	generator.stop()
+	Audio.set_boss()
 	hud.show_task("")
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
 	var is_last: bool = chapter == Story.CHAPTERS.size() - 1
 	if not is_last:
-		hud.transition_node.slam("CHAPTER CLEAR")
+		hud.transition_node.slam("%s RANK" % Bosses.get_rank(player.stats.damage_taken), "CHAPTER CLEAR")
 	# Another window of the game may have come further since.
 	Settings.config.load(Settings.path)
 	Settings.set_value("story_chapter", maxi(Settings.get_value("story_chapter"), chapter + 1))
+	_save_rank("story_ranks", data.title, player.stats.damage_taken)
 	await _wait(1.0)
 	if is_last:
 		Audio.allowed_layers = Audio.LAYERS.size()
 		Audio.set_intensity(Audio.LAYERS.values().max())
 		create_tween().tween_property(darkness_node, "color", Color(0.75, 0.7, 0.9), 6.0)
-		for phrase in Story.SONG:
+		for i in Story.SONG.size():
+			var phrase: Array = Story.SONG[i]
+			# Every phrase brings back the color of the chapter it was found in.
+			get_tree().call_group("arena", "set_stage", i)
+			for note in Note.from_tones(phrase):
+				var place: Vector2 = player.global_position + Vector2.from_angle(randf() * TAU) * randf_range(200.0, 700.0)
+				get_tree().call_group("arena", "burst", place, note.get_color(), 1.6)
 			await _play_melody(phrase)
 	elif data.has("phrase"):
 		await _play_melody(Story.SONG[data.phrase])
@@ -134,7 +162,9 @@ func _follow_goal(data: Dictionary) -> void:
 		"seconds":
 			ticked.connect(func(delta: float) -> void: progress += 0.0 if generator.is_practising else delta)
 		"phrases":
-			_follow_phrases(generator.spawn("silence", []))
+			EnemyPiece.piece = Story.SILENCE
+			Audio.set_boss(Story.SILENCE.beat)
+			_follow_phrases(generator.spawn("piece", []))
 
 
 func _follow_phrases(enemy: EnemyNote) -> void:
@@ -157,7 +187,45 @@ func _play_boss(piece: Dictionary) -> void:
 	hud.transition_node.arrive(chapter, "BOSS %d" % (chapter + 1), "%s  -  %s" % [piece.title, piece.composer])
 	await _wait(2.5)
 	await _say([piece.intro])
+	var rank: String = await _fight_boss(piece)
+	hud.transition_node.slam("%s RANK" % rank, "%s DEFEATED" % piece.title)
+	await _wait(1.0)
+	await _play_piece(piece)
+	await _say([piece.outro])
+	preload("res://scenes/ui/menu/menu.gd").opens_bosses = true
+	_leave(false)
 
+
+## All of them, one after the other, with one ship.
+func _play_concert() -> void:
+	Audio.allowed_layers = 0
+	var light: Color = darkness_node.color
+	for i in Bosses.LIST.size():
+		var piece: Dictionary = Bosses.LIST[i]
+		var subtitle: String = "%s  -  %s" % [piece.title, piece.composer]
+		if i:
+			await hud.transition_node.close()
+		darkness_node.color = Color(light * piece.get("darkness", 0.8), 1.0)
+		hud.transition_node.arrive(i, "PIECE %d" % (i + 1), subtitle)
+		await _wait(2.5)
+		var rank: String = await _fight_boss(piece)
+		pieces_played = i + 1
+		if pieces_played > Settings.get_value("concert_best"):
+			Settings.set_value("concert_best", pieces_played)
+		hud.transition_node.slam("%s RANK" % rank, "%d OF %d" % [pieces_played, Bosses.LIST.size()])
+		player.heal(CONCERT_HEALTH)
+		await _wait(2.0)
+	await _play_piece(Bosses.LIST[0])
+	await _say(["Nine pieces, one ship, and nobody left the hall. Take a bow."])
+	preload("res://scenes/ui/menu/menu.gd").opens_bosses = true
+	_leave(false)
+
+
+## Until it falls. Saves and returns the rank.
+func _fight_boss(piece: Dictionary) -> String:
+	progress = 0.0
+	Audio.set_boss(piece.beat)
+	var damage_before: int = player.stats.damage_taken
 	generator.kinds = {"note": 1.0}
 	generator.tones = Note.NOTE_NATURAL_TONES
 	generator.max_enemies = piece.get("crowd", 1)
@@ -175,18 +243,25 @@ func _play_boss(piece: Dictionary) -> void:
 	hud.show_task("")
 	_clear_enemies()
 	Audio.play("sfx/combo_milestone")
-	hud.transition_node.slam("BOSS DEFEATED")
+	Audio.set_boss()
+	player.unbreakable = false
 	# Another window of the game may have beaten others since.
 	Settings.config.load(Settings.path)
 	var beaten: Array = Settings.get_value("bosses_beaten").duplicate()
 	if piece.title not in beaten:
 		beaten.append(piece.title)
 		Settings.set_value("bosses_beaten", beaten)
-	await _wait(1.0)
-	await _play_piece(piece)
-	await _say([piece.outro])
-	preload("res://scenes/ui/menu/menu.gd").opens_bosses = true
-	_leave(false)
+	return _save_rank("boss_ranks", piece.title, player.stats.damage_taken - damage_before)
+
+
+## Only a better one than before is kept.
+func _save_rank(key: String, title: String, damage_taken: int) -> String:
+	var rank: String = Bosses.get_rank(damage_taken)
+	var ranks: Dictionary = Settings.get_value(key).duplicate()
+	if Bosses.RANKS.find(rank) > Bosses.RANKS.find(ranks.get(title, "")):
+		ranks[title] = rank
+		Settings.set_value(key, ranks)
+	return rank
 
 
 ## The boss falls apart to its own music.
@@ -247,7 +322,7 @@ func _play_tutorial() -> void:
 
 	player.stats.combo = 0
 	while player.stats.combo < 5:
-		await _fight("COMBO   %d / 5" % player.stats.combo, "Every right note raises your score and the music. A wrong one for the marked enemy ends the combo. Get to 5.", "note", [Note.NOTE_NATURAL_TONES])
+		await _fight("COMBO   %d / 5" % player.stats.combo, "Every right note raises your score and the music, and counts twice when the white ring closes around your ship: that is the beat. A wrong note ends the combo.", "note", [Note.NOTE_NATURAL_TONES])
 	var shift: String = NoteKeys.get_key_name("shift").capitalize()
 	await _fight("SHARPS", "Notes with a # lie between the others. Hold %s and press the key." % shift, "note", [[T.CS], [T.FS], [T.GS]])
 	await _fight("TREMOLO", "It shakes, so play its note three times, quickly. It recovers if you pause.", "tremolo", [Note.NOTE_NATURAL_TONES, Note.NOTE_NATURAL_TONES])

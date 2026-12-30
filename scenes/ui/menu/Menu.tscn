@@ -3,6 +3,9 @@
 [ext_resource type="Script" uid="uid://dm6s74ueqgbl4" path="res://scenes/ui/menu/menu.gd" id="1_menu"]
 [ext_resource type="Theme" uid="uid://b24uv2ghutf2q" path="res://common/theme.tres" id="2_theme"]
 
+[ext_resource type="Script" path="res://scenes/ui/menu/title.gd" id="3_title"]
+[ext_resource type="Script" path="res://scenes/ui/menu/drifting_notes.gd" id="4_notes"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 content_margin_left = 56.0
 content_margin_top = 40.0
@@ -32,6 +35,16 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.01, 0.005, 0.03, 0.66)
 
+[node name="DriftingNotes" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_notes")
+
 [node name="Main" type="CenterContainer" parent="." unique_id=916660156]
 anchors_preset = 15
 anchor_right = 1.0
@@ -47,9 +60,10 @@ theme_override_constants/separation = 18
 [node name="Title" type="Label" parent="Main/List" unique_id=1708886937]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.66, 0.54, 1, 1)
-theme_override_font_sizes/font_size = 104
+theme_override_font_sizes/font_size = 118
 text = "CHORDSTRIKE"
 horizontal_alignment = 1
+script = ExtResource("3_title")
 
 [node name="Subtitle" type="Label" parent="Main/List" unique_id=735752998]
 modulate = Color(1, 0.36, 0.92, 1)
@@ -527,6 +541,16 @@ custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
 
+[node name="Chapter9" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
+[node name="Chapter10" type="Button" parent="Chapters/Panel/List/Buttons"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+alignment = 0
+
 [node name="Back" type="Button" parent="Chapters/Panel/List"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
@@ -612,6 +636,10 @@ alignment = 0
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 alignment = 0
+
+[node name="Concert" type="Button" parent="Bosses/Panel/List"]
+layout_mode = 2
+text = "THE WHOLE CONCERT"
 
 [node name="Back" type="Button" parent="Bosses/Panel/List"]
 custom_minimum_size = Vector2(360, 0)
