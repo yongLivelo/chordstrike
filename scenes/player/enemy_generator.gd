@@ -76,8 +76,11 @@ const MAX_SPEED_UP: float = 1.8
 const GROUP_SIZE: int = 3
 const SECONDS_PER_EXTRA_ENEMY: float = 70.0
 const SHORTEST_WAIT: float = 0.8
-## The last kill of a stage leads straight into the flight to the next one.
-const STAGE_WAIT: float = 0.25
+## In endless mode never fewer than this, from the second stage on, and one in the first. Otherwise a quarter of the
+## first minutes would be spent in front of an empty screen.
+const LEFT_OVER: int = 2
+## The last kill of a stage leads straight into the flight to the next one, with just enough time to enjoy it.
+const STAGE_WAIT: float = 0.55
 ## How far the others in a group are from the first, as a share of the way around the screen.
 const GROUP_SPREAD: float = 0.05
 const PRACTICE_SPEED: int = 90
@@ -86,6 +89,9 @@ const MOST_NOTES: int = 3
 ## Before a practice the horde holds back until the field is empty, but not longer than this. Otherwise it would
 ## never come back for a player who only runs away.
 const LONGEST_HOLD: float = 12.0
+## The end of a stage is counted down from here, over the ship.
+const COUNTED_DOWN: int = 3
+const ABOVE_SHIP: Vector2 = Vector2(0, -150)
 ## Seconds between two new chords, at normal difficulty. Meanwhile triads only bring chords that are known.
 const SECONDS_PER_CHORD: float = 60.0
 
@@ -115,6 +121,8 @@ var tones: Array = []
 var waiting: Array[Dictionary] = []
 var held_back: float = 0.0
 var since_chord: float = 0.0
+## How many were left of this stage in the last frame, or -1 while it still goes on.
+var last_ones: int = -1
 var is_practising: bool = false
 ## What comes next in the practice: one enemy, and the notes to pick its own from, at a time.
 var lesson_kind: String
@@ -172,11 +180,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if waiting:
 		held_back += delta
+		if stage and _is_stage_next():
+			_count_down(_count_enemies())
 	else:
 		_look_for_news(delta * difficulty.pace)
 	# Whoever clears the field quickly is not left waiting in front of an empty screen.
 	var shortest: float = STAGE_WAIT if _is_stage_next() else SHORTEST_WAIT
-	if _count_enemies() <= (0 if waiting else _get_extra_enemies()) and enemy_generator_timer_node.time_left > shortest:
+	if _count_enemies() <= (0 if waiting else _get_left_over()) and enemy_generator_timer_node.time_left > shortest:
 		enemy_generator_timer_node.start(shortest)
 
 
@@ -249,6 +259,7 @@ func _fly_to_stage() -> void:
 	get_tree().call_group("hud", "fly_to_stage", stage, waiting[0].title)
 	Audio.song = stage % Audio.SONGS.size()
 	stage = next_step
+	last_ones = -1
 	_set_remix({})
 	set_physics_process(false)
 	enemy_generator_timer_node.start(Transition.FLIGHT_SECONDS)
@@ -256,6 +267,31 @@ func _fly_to_stage() -> void:
 
 func _get_extra_enemies() -> int:
 	return int(elapsed / SECONDS_PER_EXTRA_ENEMY)
+
+
+## With so many still there, the next group comes.
+func _get_left_over() -> int:
+	return maxi(_get_extra_enemies(), mini(stage, LEFT_OVER)) if is_endless else _get_extra_enemies()
+
+
+## Nobody could know otherwise that the stage is waiting for them to be gone. The last one leaves with a bang.
+func _count_down(left: int) -> void:
+	if left == last_ones or player.stats.health == 0:
+		return
+	var place: Vector2 = player.global_position + ABOVE_SHIP
+	if last_ones < 0:
+		if left == 0:
+			return
+		Audio.play("sfx/chord_ready", 0.7, -6.0)
+		get_tree().call_group("arena", "popup", place, "LAST ONE" if left == 1 else "THE LAST %d" % left, Color.GOLD)
+	elif left == 0:
+		Audio.play("sfx/chord_strike", 1.5, -4.0)
+		get_tree().call_group("arena", "popup", place, "STAGE CLEAR", Color.GOLD)
+		get_tree().call_group("arena", "ripple", player.global_position, Color.GOLD, 1.0)
+	elif left < last_ones and left <= COUNTED_DOWN:
+		Audio.play("sfx/ui_click", 1.0 + 0.25 * (COUNTED_DOWN - left))
+		get_tree().call_group("arena", "popup", place, "%d LEFT" % left, Color.GOLD)
+	last_ones = left
 
 
 func _count_enemies() -> int:

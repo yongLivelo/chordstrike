@@ -32,7 +32,7 @@ func _ready() -> void:
 	Audio.counts_beats = false
 	# Without a display the window is a tiny square.
 	get_window().size = Vector2i(1920, 1080)
-	var tests: Array = ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition", "_test_boss_data", "_test_boss_fights", "_test_boss_struck_early", "_test_boss_dashes", "_test_boss_ring", "_test_hazards", "_test_boss_mode", "_test_endless_boss", "_test_upgrades", "_test_card_picker", "_test_half", "_test_trill", "_test_conductor", "_test_on_beat", "_test_ranks", "_test_concert", "_test_remixes", "_test_songs", "_test_new_best", "_test_damaged_ranks", "_test_menu_panels", "_test_pause_text", "_test_combo_words", "_test_difficulty_is_kept", "_test_retry_skips_intro", "_test_lessons", "_test_title_lines", "_test_rank_title", "_test_brightness", "_test_chain", "_test_burst_light", "_test_killer", "_test_combo_pitch", "_test_boss_comes_into_view", "_test_boss_breath", "_test_boss_orb_warning", "_test_boss_kills", "_test_boss_beside_wall", "_test_boss_lets_go", "_test_crescendo_killed_growing", "_test_nothing_counts_after_death", "_test_nothing_overlaps", "_test_seen_in_the_dark", "_test_no_click_on_pause", "_test_rule_home", "_test_rule_home_scatters", "_test_rule_heart", "_test_rule_answer", "_test_rule_breath", "_test_rule_between", "_test_rule_halves", "_test_rule_tempo", "_test_rule_storm", "_test_rules_end", "_test_duets", "_test_rubato", "_test_other_duets", "_test_goals", "_test_run_story", "_test_boss_music", "_test_boss_music_follows", "_test_boss_waits_for_beat", "_test_boss_turns", "_test_second_attacks", "_test_curved_ways", "_test_second_voice", "_test_dialog_click", "_test_first_menu", "_test_game_over_help", "_test_boss_named_once", "_test_lost_health"]
+	var tests: Array = ["_test_notes", "_test_chords", "_test_note_enemy", "_test_triad", "_test_tremolo", "_test_crescendo", "_test_rest", "_test_chord_attack", "_test_shot_hits_once", "_test_damage_and_death", "_test_restart_while_choosing", "_test_spawner", "_test_menu_highlight", "_test_timeline", "_test_silence", "_test_story_data", "_test_story_goal", "_test_story_progress", "_test_chord_lesson", "_test_settings", "_test_raw_input", "_test_spawns_out_of_sight", "_test_best_score", "_test_practice", "_test_practice_chords", "_test_held_banner", "_test_practice_in_story", "_test_practice_in_tutorial", "_test_kiting_lesson", "_test_key_lights", "_test_multiplier", "_test_target", "_test_target_stays", "_test_target_light", "_test_target_shot", "_test_target_gone", "_test_camera_lean", "_test_shot_stops_ship", "_test_waiting_note", "_test_push", "_test_kiting", "_test_horde", "_test_minimap", "_test_move_marker", "_test_shot_curves", "_test_free_camera", "_test_keys", "_test_flash", "_test_spread", "_test_stages", "_test_chapter_transition", "_test_boss_data", "_test_boss_fights", "_test_boss_struck_early", "_test_boss_dashes", "_test_boss_ring", "_test_hazards", "_test_boss_mode", "_test_endless_boss", "_test_upgrades", "_test_card_picker", "_test_half", "_test_trill", "_test_conductor", "_test_on_beat", "_test_ranks", "_test_concert", "_test_remixes", "_test_songs", "_test_new_best", "_test_damaged_ranks", "_test_menu_panels", "_test_pause_text", "_test_combo_words", "_test_difficulty_is_kept", "_test_retry_skips_intro", "_test_lessons", "_test_title_lines", "_test_rank_title", "_test_brightness", "_test_chain", "_test_burst_light", "_test_killer", "_test_combo_pitch", "_test_boss_comes_into_view", "_test_boss_breath", "_test_boss_orb_warning", "_test_boss_kills", "_test_boss_beside_wall", "_test_boss_lets_go", "_test_crescendo_killed_growing", "_test_nothing_counts_after_death", "_test_nothing_overlaps", "_test_seen_in_the_dark", "_test_no_click_on_pause", "_test_rule_home", "_test_rule_home_scatters", "_test_rule_heart", "_test_rule_answer", "_test_rule_breath", "_test_rule_between", "_test_rule_halves", "_test_rule_tempo", "_test_rule_storm", "_test_rules_end", "_test_duets", "_test_rubato", "_test_other_duets", "_test_goals", "_test_run_story", "_test_boss_music", "_test_boss_music_follows", "_test_boss_waits_for_beat", "_test_boss_turns", "_test_second_attacks", "_test_curved_ways", "_test_second_voice", "_test_dialog_click", "_test_first_menu", "_test_game_over_help", "_test_boss_named_once", "_test_lost_health", "_test_sforzando", "_test_rubato_hits", "_test_last_ones", "_test_breath_after_death", "_test_friend_after_end", "_test_strike_counts_once", "_test_halves_gone"]
 	var part: PackedStringArray = (OS.get_cmdline_user_args() + PackedStringArray(["1/1"]))[0].split("/")
 	for i in range(int(part[0]) - 1, tests.size(), int(part[1])):
 		var test: String = tests[i]
@@ -2390,7 +2390,7 @@ func _test_other_duets() -> void:
 		_spawn("rest", [], player.global_position + Vector2(200 + i * 100, 0))
 	await _point_at(player.global_position + Vector2(500, 0))
 	player._flash()
-	_check(absf(player.flash_cooldown_node.time_left - 3.0) < 0.1, "two on the way make the flash ready 4 seconds sooner")
+	_check(absf(player.flash_cooldown_node.time_left - player.SHORTEST_FLASH_WAIT) < 0.1, "two on the way make the flash ready 6 seconds sooner, but never at once")
 	_check(is_equal_approx(player.flash_cooldown_node.wait_time, 7.0) and player.stats.best_flash == 2, "but only this time")
 	get_tree().call_group("enemies", "free")
 	player.upgrades.clear()
@@ -2775,3 +2775,106 @@ func _test_lost_health() -> void:
 	bar.show_health(2, 10)
 	bar.show_health(0, 10)
 	_check(bar.flash == 1.0 and bar.lost_from == 2, "only the health of the last hit lights up")
+
+
+func _test_sforzando() -> void:
+	var near: EnemyNote = _spawn("note", _notes([Note.tone.D]), Vector2(600, 300))
+	var far: EnemyNote = _spawn("note", _notes([Note.tone.D]), Vector2(600, 480))
+	for count in 3:
+		near.push_velocity = Vector2.ZERO
+		far.push_velocity = Vector2.ZERO
+		player.resonate(_spawn("note", _notes([Note.tone.C])), Note.new(Note.tone.C))
+		_check((near.push_velocity.length() > 0.0) == (count > 0), "with %d a right note throws back those around it" % count)
+		_check((far.push_velocity.length() > 0.0) == (count > 1), "and with %d those further away" % count)
+		player.add_upgrade("sforzando")
+
+
+func _test_rubato_hits() -> void:
+	player.add_upgrade("rubato")
+	player.rubato = 1.0
+	var others: Array = []
+	for i in 3:
+		others.append(_spawn("note", _notes([Note.tone.D]), Vector2(-300 - 60 * i, 0)))
+	_shoot(_spawn("note", _notes([Note.tone.C])), Note.tone.C)
+	await _seconds(0.3)
+	_check(not is_instance_valid(others[0]) and not is_instance_valid(others[1]) and is_instance_valid(others[2]), "the throw hits the two nearest")
+
+
+func _test_last_ones() -> void:
+	var generator: Path2D = player.get_node("Path2D")
+	var arena: Arena = level.get_node("Arena")
+	var get_words: Callable = func() -> Array:
+		return arena.get_children().filter(func(child: Node) -> bool: return child is Label and not child.is_queued_for_deletion()).map(func(label: Label) -> String: return label.text)
+	_check(generator._get_left_over() == 0, "the story waits for an empty field")
+	generator.is_endless = true
+	generator.stage = 1
+	_check(generator._get_left_over() == 1, "the first stage keeps one enemy on the field")
+	generator.stage = 4
+	_check(generator._get_left_over() == generator.LEFT_OVER, "and later ones a few")
+	generator.next_step = 4
+	generator.waiting.assign([{"kind": "triad", "weight": 1.0}])
+	_spawn("note")
+	generator._physics_process(0.0)
+	_check(get_words.call().is_empty(), "a new chord is not the end of a stage")
+	generator.next_step = 5
+	generator.waiting.assign([generator.TIMELINE[4]])
+	generator._physics_process(0.0)
+	_check(get_words.call() == ["LAST ONE"], "the end of a stage is announced")
+	generator._physics_process(0.0)
+	_check(get_words.call().size() == 1, "once")
+	get_tree().call_group("enemies", "free")
+	generator._physics_process(0.0)
+	_check(get_words.call() == ["LAST ONE", "STAGE CLEAR"], "and so is the last kill")
+	generator._count_down(5)
+	generator._count_down(4)
+	_check(get_words.call().size() == 2, "more of them, or many, are not counted")
+	generator._count_down(3)
+	_check(get_words.call()[-1] == "3 LEFT", "but the last three are")
+	player.stats.health = 0
+	generator._count_down(0)
+	_check(get_words.call()[-1] == "3 LEFT", "the dead have cleared nothing")
+	generator.stop()
+
+
+## The flash of the ship that breaks would be a white disc with its light still on.
+func _test_breath_after_death() -> void:
+	_start_rule(5)
+	player.unbreakable = false
+	player.take_damage(99)
+	_check(player.light_node.energy < 0.5, "the light of the ship stays low when it is gone")
+
+
+## A shot can still be on its way to a friend when the ship is lost.
+func _test_friend_after_end() -> void:
+	var rule: Node2D = _start_rule(3)
+	rule._call()
+	var friend: EnemyNote = rule.friend
+	player.unbreakable = false
+	player.take_damage(99)
+	var combo: int = player.stats.combo
+	for tone in rule.CALLS[0]:
+		_shoot(friend, tone)
+	_check(player.stats.combo <= combo + 3, "a friend gives nothing more when the chapter is over")
+
+
+## What is gone already, like the choir when a boss turns, was not taken by the chord.
+func _test_strike_counts_once() -> void:
+	for i in 3:
+		_spawn("note", _notes([Note.tone.B]), Vector2(300, i * 100)).queue_free()
+	var strike: Node2D = Player.CHORD_ATTACK_SCENE.instantiate()
+	strike.notes = _notes([Note.tone.C, Note.tone.E, Note.tone.G])
+	strike.radius = 900.0
+	level.add_child(strike)
+	strike.radius = 900.0
+	strike._physics_process(0.0)
+	_check(strike.kills == 0 and player.stats.best_strike == 0, "a chord only counts what it took")
+
+
+## A quarter that is gone without having been played takes its pair along.
+func _test_halves_gone() -> void:
+	var rule: Node2D = _start_rule(7)
+	_spawn_in_rule("half", [Note.tone.C, Note.tone.E, Note.tone.G], Vector2(500, 0)).take_note(0)
+	rule.pairs[0].parts[0].free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(rule.pairs.is_empty(), "half of a pair that is gone is forgotten")

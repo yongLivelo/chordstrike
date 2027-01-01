@@ -69,8 +69,8 @@ func _mend(at: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	for pair in pairs.duplicate():
-		# Whoever is gone without having been played, like at the end of a practice.
-		if pair.parts.any(func(part: EnemyNote) -> bool: return not is_instance_valid(part)):
+		# Whoever is gone without having been played, like at the end of a practice. What is freed has no type any more.
+		if pair.parts.any(func(part: Variant) -> bool: return not is_instance_valid(part)):
 			pairs.erase(pair)
 		elif pair.left > 0.0:
 			pair.left -= delta
@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	draw_from_arena()
 	for pair in pairs:
-		if pair.parts.is_empty() or not pair.parts.all(func(part: EnemyNote) -> bool: return is_instance_valid(part)):
+		if pair.parts.is_empty() or not pair.parts.all(func(part: Variant) -> bool: return is_instance_valid(part)):
 			continue
 		var from: Vector2 = pair.parts[0].global_position + STEM
 		if pair.left <= 0.0:

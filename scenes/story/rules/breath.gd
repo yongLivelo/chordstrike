@@ -49,7 +49,9 @@ func _draw() -> void:
 
 func finish() -> void:
 	super()
-	player.light_node.energy = full_energy
+	# The light of a ship that is gone stays low.
+	if player.stats.health:
+		player.light_node.energy = full_energy
 	player.light_node.texture_scale = full_scale
 	for enemy: EnemyNote in get_enemies():
 		set_shade(enemy, 1.0)

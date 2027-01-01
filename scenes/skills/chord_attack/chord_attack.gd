@@ -35,7 +35,7 @@ func _end() -> void:
 func _physics_process(_delta: float) -> void:
 	var player: Player = get_tree().get_first_node_in_group("players") as Player
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy not in enemies_hit and global_position.distance_to(enemy.global_position) < radius:
+		if not enemy.is_queued_for_deletion() and enemy not in enemies_hit and global_position.distance_to(enemy.global_position) < radius:
 			enemies_hit.append(enemy)
 			enemy.chord_hit(notes)
 			if enemy.is_queued_for_deletion():

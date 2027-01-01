@@ -54,7 +54,7 @@ announced when they are reached, saved, and listed under **Goals** in the menu w
 it are the numbers of the run, what you took, and the goals that came close.
 
 **Stages.** Endless mode has one for everything that is new, and a boss drops in now and then with the start of its
-piece. After stage 14 it never ends: every stage has a rule of its own, like darkness, haste or only triads. Between two of them, and between the chapters of the
+piece. When the time of a stage is up, its last enemies are counted down over the ship. After stage 14 it never ends: every stage has a rule of its own, like darkness, haste or only triads. Between two of them, and between the chapters of the
 story, the ship flies through a tunnel of sheet music and comes out in an arena of another color.
 The mouse steers it there, and the notes you play light up the walls.
 

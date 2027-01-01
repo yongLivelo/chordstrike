@@ -50,6 +50,9 @@ func _call() -> void:
 
 
 func _on_answered() -> void:
+	# A shot can still be on its way when the ship is lost.
+	if is_over:
+		return
 	calm = CALM_SECONDS
 	Audio.play("sfx/chord_ready")
 	player.stats.combo += COMBO

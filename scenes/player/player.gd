@@ -26,13 +26,18 @@ const OSTINATO_REACH: float = 900.0
 const RESONANCE_REACH: float = 520.0
 ## From one enemy to the next, so that a chain can be seen and heard running along.
 const JUMP_SECONDS: float = 0.07
+## With SFORZANDO: how far around the enemy that was hit, for the first card and for each more, and how hard.
+const SFORZANDO_REACH: float = 380.0
+const SFORZANDO_MORE_REACH: float = 170.0
+const SFORZANDO_PUSH: float = 850.0
 ## With RUBATO: how far to fly for one throw, how far that reaches and how hard it is. About four steps back between
 ## two shots, so it is for those who kite, and whoever stands still never gets it.
 const RUBATO_WAY: float = 1300.0
 const RUBATO_REACH: float = 620.0
 const RUBATO_PUSH: float = 1500.0
+const RUBATO_HITS: int = 2
 ## With PORTAMENTO: seconds for each enemy on the way, and what is always left to wait.
-const PORTAMENTO_SECONDS: float = 2.0
+const PORTAMENTO_SECONDS: float = 3.0
 const SHORTEST_FLASH_WAIT: float = 2.0
 const CADENCE_CHARGE: float = 0.5
 
@@ -80,6 +85,8 @@ func _ready() -> void:
 	stats.combo_change.connect(_on_combo_change)
 	stats.chord_charge_change.connect(_on_chord_charge_change)
 	Audio.set_intensity(0)
+	# Nobody looks down at the keys to see whether they can get away.
+	flash_cooldown_node.timeout.connect(Audio.play.bind("sfx/ui_click", 2.0, -8.0))
 	# The last run may have ended in slow motion.
 	Engine.time_scale = 1.0
 
@@ -194,6 +201,8 @@ func _flash() -> void:
 		var usual: float = flash_cooldown_node.wait_time
 		flash_cooldown_node.start(maxf(usual - PORTAMENTO_SECONDS * passed, SHORTEST_FLASH_WAIT))
 		flash_cooldown_node.wait_time = usual
+		Audio.play("sfx/combo", 1.0 + 0.2 * mini(passed, 5))
+		get_tree().call_group("arena", "popup", global_position + Vector2(0, -150), "FLASH IN %d" % ceili(flash_cooldown_node.time_left), Color.GOLD)
 	Audio.play("sfx/chord_open", 1.8)
 	get_tree().call_group("arena", "burst", start, ship_node.color, 0.6)
 	get_tree().call_group("arena", "streak", start, global_position, ship_node.color)
@@ -400,6 +409,8 @@ func heal(amount: int) -> void:
 
 ## With RESONANCE a right note jumps on to others that wait for the same one. SYNCOPATION and RUBATO wait for one too.
 func resonate(from: EnemyNote, note: Note, on_beat: bool = false) -> void:
+	if has_upgrade("sforzando"):
+		_shove_around(from)
 	var left: int = get_upgrade("resonance")
 	if left:
 		_jump(from.global_position, RESONANCE_REACH, left, note, from)
@@ -412,12 +423,23 @@ func resonate(from: EnemyNote, note: Note, on_beat: bool = false) -> void:
 		_throw_back()
 
 
+## Most enemies die of one note, so what a hit does to the others is what makes room.
+func _shove_around(from: EnemyNote) -> void:
+	var reach: float = SFORZANDO_REACH + SFORZANDO_MORE_REACH * (get_upgrade("sforzando") - 1)
+	for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
+		if enemy != from and enemy.can_resonate and from.global_position.distance_to(enemy.global_position) < reach:
+			enemy.push(global_position.direction_to(enemy.global_position) * SFORZANDO_PUSH)
+	get_tree().call_group("arena", "ripple", from.global_position, Color.WHITE, 0.6)
+
+
 ## Everyone around, away from the ship.
 func _throw_back() -> void:
 	rubato = 0.0
 	for enemy: EnemyNote in get_tree().get_nodes_in_group("enemies"):
 		if global_position.distance_to(enemy.global_position) < RUBATO_REACH:
 			enemy.push(global_position.direction_to(enemy.global_position) * RUBATO_PUSH)
+	# Not in the middle of the hit that set it off.
+	_jump.call_deferred(global_position, RUBATO_REACH, RUBATO_HITS)
 	Audio.play("sfx/chord_open", 1.5, -4.0)
 	get_tree().call_group("arena", "ripple", global_position, Color.GOLD, 1.0)
 	get_tree().call_group("arena", "burst", global_position, Color.GOLD, 0.8)
